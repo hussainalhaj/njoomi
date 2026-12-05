@@ -662,6 +662,32 @@ def test_guardian_invite(fam):
     raises("FORBIDDEN", Actor(anonymous=True).rpc, "accept_guardian_invite", code, None)
 
 
+def test_parent_email_invite(fam):
+    p = fam["parent"]
+    p.rpc("create_parent_email_invite", "Mama@Example.com ")
+    assert [r[0] for r in p.q("select email from list_parent_invites()")] == ["mama@example.com"]
+    raises("INVALID_EMAIL", p.rpc, "create_parent_email_invite", "not-an-email")
+    raises("SELF_INVITE", p.rpc, "create_parent_email_invite", f"{p.id}@example.com")
+    # someone else signing in gets nothing
+    assert Actor().rpc("accept_my_email_invite") is None
+    # an unconfirmed account with that email is not joined
+    u = Actor(email="mama@example.com")
+    admin("update auth.users set email_confirmed_at = null where id=%s", u.id)
+    assert u.rpc("accept_my_email_invite") is None
+    admin("update auth.users set email_confirmed_at = now() where id=%s", u.id)
+    assert u.rpc("accept_my_email_invite") == fam["fid"]
+    d = u.rpc("get_parent_dashboard")
+    assert d["role"] == "guardian"
+    assert u.rpc("accept_my_email_invite") is None                      # already a member
+    assert p.q("select count(*) from list_parent_invites()")[0][0] == 0  # used up
+    raises("ALREADY_MEMBER", p.rpc, "create_parent_email_invite", "mama@example.com")
+    # guardians can invite too, and an invite can be revoked
+    u.rpc("create_parent_email_invite", "grandma@example.com")
+    p.rpc("revoke_parent_invite", "grandma@example.com")
+    assert Actor(email="grandma@example.com").rpc("accept_my_email_invite") is None
+    raises("FORBIDDEN", Actor(anonymous=True).rpc, "accept_my_email_invite")
+
+
 # ------------------------------------------------------------------ achievements & notifications
 def test_first_reward_achievement_and_notifications(fam):
     p, k, r = fam["parent"], fam["kids"], fam["rewards"]
