@@ -15,11 +15,14 @@ class WelcomeScreen extends ConsumerWidget {
     final err = ref.watch(sessionProvider).error;
     return Scaffold(
       body: SafeArea(
-        child: Padding(
+        child: Center(
+          child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Column(children: [
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Spacer(),
-            const BrandMark(size: 110),
+            const Center(child: BrandMark(size: 110)),
             const Spacer(),
             if (err != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(err, textAlign: TextAlign.center)),
             FilledButton.icon(
@@ -41,6 +44,8 @@ class WelcomeScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
           ]),
+          ),
+          ),
         ),
       ),
     );
