@@ -21,11 +21,20 @@ class RewardsAdminScreen extends ConsumerStatefulWidget {
 }
 
 class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
-  final _key = GlobalKey<LoaderState<List<Map<String, dynamic>>>>();
+  final _key = GlobalKey<LoaderState<_RewardsData>>();
+  String? category;
+  String? childFilter;
+  List<String> _cats = [];
 
   Future<void> _edit([Map<String, dynamic>? r]) async {
-    final saved = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => RewardEditor(reward: r)));
+    final saved = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => RewardEditor(reward: r, categories: _cats)));
     if (saved == true) _key.currentState?.reload();
+  }
+
+  Future<_RewardsData> _load() async {
+    final all = await Api.instance.select('rewards', order: 'sort_order', ascending: true);
+    final assigns = await Api.instance.select('reward_assignments', columns: 'reward_id,child_id');
+    return _RewardsData(all.where((r) => r['archived_at'] == null).toList(), assigns);
   }
 
   @override
@@ -36,11 +45,19 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
           icon: const Icon(Icons.add_photo_alternate_outlined),
           label: const Text(Ar.newReward),
         ),
-        body: Loader<List<Map<String, dynamic>>>(
+        body: Loader<_RewardsData>(
           key: _key,
-          load: () => Api.instance.select('rewards', order: 'sort_order', ascending: true),
-          builder: (context, all, reload) {
-            final rows = all.where((r) => r['archived_at'] == null).toList();
+          load: _load,
+          builder: (context, d, reload) {
+            final kids = ref.watch(familyProvider).children;
+            _cats = [];
+            for (final r in d.rewards) {
+              final c = r['category'] as String?;
+              if (c != null && !_cats.contains(c)) _cats.add(c);
+            }
+            bool forChild(Map<String, dynamic> r) => childFilter == null || r['all_children'] == true ||
+                d.assigns.any((x) => x['reward_id'] == r['id'] && x['child_id'] == childFilter);
+            final rows = d.rewards.where((r) => forChild(r) && (category == null || r['category'] == category)).toList();
             return RefreshIndicator(
               onRefresh: reload,
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
@@ -49,7 +66,32 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
                   decoration: BoxDecoration(color: Brand.gold.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(14)),
                   child: const Text('${Ar.basicNeedsNote}\nنصيحة: أضف صورة جذابة لكل مكافأة لتحفيز أطفالك.'),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                if (kids.length > 1)
+                  Wrap(spacing: 6, runSpacing: 4, children: [
+                    ChoiceChip(label: const Text('كل الأبناء'), selected: childFilter == null,
+                        onSelected: (_) => setState(() => childFilter = null)),
+                    for (final k in kids)
+                      ChoiceChip(label: Text((k['nickname'] ?? k['name']) as String), selected: childFilter == k['id'],
+                          onSelected: (_) => setState(() => childFilter = k['id'] as String)),
+                  ]),
+                if (_cats.length > 1) ...[
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    height: 44,
+                    child: ListView(scrollDirection: Axis.horizontal, children: [
+                      Padding(padding: const EdgeInsetsDirectional.only(end: 6),
+                          child: ChoiceChip(label: const Text(Ar.allCategories), selected: category == null,
+                              onSelected: (_) => setState(() => category = null))),
+                      for (final c in _cats)
+                        Padding(padding: const EdgeInsetsDirectional.only(end: 6),
+                            child: ChoiceChip(label: Text(c), selected: category == c,
+                                onSelected: (_) => setState(() => category = c))),
+                    ]),
+                  ),
+                ],
+                Padding(padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text('${rows.length} مكافأة', style: Theme.of(context).textTheme.bodySmall)),
                 if (rows.isEmpty) const EmptyView(text: 'لا توجد مكافآت. أضف أول مكافأة!'),
                 GridView.builder(
                   shrinkWrap: true,
@@ -71,6 +113,9 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
                                   bottom: 6, end: 6,
                                   child: Chip(visualDensity: VisualDensity.compact, avatar: Icon(Icons.add_a_photo, size: 16),
                                       label: Text('أضف صورة'))),
+                            if (r['is_savings_goal'] == true)
+                              const PositionedDirectional(top: 6, end: 6,
+                                  child: Chip(visualDensity: VisualDensity.compact, label: Text('✨ حلم'))),
                             if (r['is_active'] != true)
                               const PositionedDirectional(top: 6, start: 6,
                                   child: Chip(visualDensity: VisualDensity.compact, label: Text('مخفية'))),
@@ -96,9 +141,15 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
       );
 }
 
+class _RewardsData {
+  _RewardsData(this.rewards, this.assigns);
+  final List<Map<String, dynamic>> rewards, assigns;
+}
+
 class RewardEditor extends ConsumerStatefulWidget {
-  const RewardEditor({super.key, this.reward});
+  const RewardEditor({super.key, this.reward, this.categories = const []});
   final Map<String, dynamic>? reward;
+  final List<String> categories;
   @override
   ConsumerState<RewardEditor> createState() => _RewardEditorState();
 }
@@ -115,6 +166,17 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
   late bool active = (r?['is_active'] ?? true) as bool;
   late bool needsApproval = (r?['requires_approval'] ?? true) as bool;
   late bool allChildren = (r?['all_children'] ?? true) as bool;
+  late final categoryCtl = TextEditingController(text: r?['category'] as String?);
+  late final valueQar = TextEditingController(text: r?['value_qar'] == null ? '' : fmtQar(r!['value_qar']));
+  late String pricing = (r?['pricing_mode'] ?? 'fixed') as String;
+  late bool dream = (r?['is_savings_goal'] ?? false) as bool;
+
+  /// Family rule: cash rewards cost 50 stars per riyal, gifts and outings 30 stars per riyal.
+  void _recalc() {
+    final v = num.tryParse(valueQar.text);
+    if (v == null || pricing == 'fixed') return;
+    cost.text = (v * (pricing == 'cash' ? 50 : 30)).round().toString();
+  }
   Set<String> eligible = {};
   String? imagePath;
   Uint8List? newImage;
@@ -159,6 +221,10 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
         'requires_approval': needsApproval,
         'is_active': active,
         'all_children': allChildren,
+        'category': categoryCtl.text.trim(),
+        'pricing_mode': pricing,
+        'value_qar': pricing == 'fixed' || valueQar.text.trim().isEmpty ? null : num.parse(valueQar.text.trim()),
+        'is_savings_goal': dream,
       };
       final id = await Api.instance.rpc<String>('upsert_reward', {'p_id': r?['id'], 'p_data': data});
       await Api.instance.rpc('set_reward_children', {'p_reward': id, 'p_all': allChildren, 'p_child_ids': eligible.toList()});
@@ -231,7 +297,8 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
           Text('أيقونة بديلة عند عدم وجود صورة', style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final k in ['gift', 'icecream', 'movie', 'game', 'restaurant', 'family', 'book', 'toy', 'trip', 'crown', 'sport', 'star'])
+            for (final k in ['gift', 'cash', 'savings', 'icecream', 'burger', 'cafe', 'movie', 'game', 'restaurant', 'family', 'book',
+              'toy', 'car', 'art', 'shopping', 'package', 'trip', 'flight', 'pool', 'bowling', 'crown', 'sport', 'star'])
               ChoiceChip(label: Icon(iconFor(k), size: 20), selected: icon == k, onSelected: (_) => setState(() => icon = k)),
           ]),
           const SizedBox(height: 16),
@@ -239,6 +306,42 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
               validator: (v) => (v ?? '').trim().isEmpty ? Ar.required : null),
           const SizedBox(height: 12),
           TextFormField(controller: desc, maxLines: 2, decoration: const InputDecoration(labelText: '${Ar.notes} (${Ar.optional})')),
+          const SizedBox(height: 12),
+          Autocomplete<String>(
+            initialValue: TextEditingValue(text: categoryCtl.text),
+            optionsBuilder: (v) => widget.categories.where((c) => c.contains(v.text)),
+            onSelected: (v) => categoryCtl.text = v,
+            fieldViewBuilder: (context, ctl, focus, onSubmit) => TextField(
+              controller: ctl,
+              focusNode: focus,
+              onChanged: (v) => categoryCtl.text = v,
+              decoration: const InputDecoration(labelText: Ar.rewardCategory, hintText: 'مثال: الأكل والحلويات'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(Ar.pricingMode, style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'cash', label: Text(Ar.pricingCash), icon: Icon(Icons.payments_outlined)),
+              ButtonSegment(value: 'non_monetary', label: Text(Ar.pricingItem), icon: Icon(Icons.card_giftcard)),
+              ButtonSegment(value: 'fixed', label: Text(Ar.pricingFixed), icon: Icon(Icons.star_outline)),
+            ],
+            selected: {pricing},
+            onSelectionChanged: (v) => setState(() {
+              pricing = v.first;
+              _recalc();
+            }),
+          ),
+          if (pricing != 'fixed') ...[
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: valueQar,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: Ar.valueQar, suffixText: 'ر.ق', helperText: Ar.pricingRule, helperMaxLines: 2),
+              onChanged: (_) => setState(_recalc),
+            ),
+          ],
           const SizedBox(height: 12),
           TextFormField(
             controller: cost,
@@ -258,6 +361,8 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
             Expanded(child: TextFormField(controller: maxPer, keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: const InputDecoration(labelText: Ar.maxPerChild))),
           ]),
+          SwitchListTile(value: dream, onChanged: (v) => setState(() => dream = v), title: const Text(Ar.savingsGoal),
+              subtitle: const Text('تظهر في أعلى المتجر مع شريط تقدّم يحفّز الطفل على الادخار')),
           SwitchListTile(value: needsApproval, onChanged: (v) => setState(() => needsApproval = v), title: const Text(Ar.needsApproval)),
           SwitchListTile(value: active, onChanged: (v) => setState(() => active = v), title: const Text('ظاهرة في المتجر')),
           SwitchListTile(value: allChildren, onChanged: (v) => setState(() => allChildren = v), title: const Text(Ar.allChildren)),

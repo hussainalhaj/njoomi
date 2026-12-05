@@ -22,6 +22,7 @@ class _ActivitiesData {
 
 class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
   final _key = GlobalKey<LoaderState<_ActivitiesData>>();
+  String? childFilter;
 
   Future<_ActivitiesData> _load() async {
     final api = Api.instance;
@@ -46,7 +47,10 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
       load: _load,
       builder: (context, d, reload) {
         final byCat = <String, List<Map<String, dynamic>>>{};
-        for (final a in d.acts) {
+        final visible = childFilter == null
+            ? d.acts
+            : d.acts.where((a) => d.assigns.any((x) => x['activity_id'] == a['id'] && x['child_id'] == childFilter && x['is_active'] == true));
+        for (final a in visible) {
           byCat.putIfAbsent(a['category_id'] as String, () => []).add(a);
         }
         final prayerIds = d.acts.where((a) => a['prayer_key'] != null).map((a) => a['id']).toList();
@@ -69,6 +73,14 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                     onTap: () => _pauseDialog(d),
                   ),
                 ),
+              if (fam.children.length > 1)
+                Wrap(spacing: 6, runSpacing: 4, children: [
+                  ChoiceChip(label: Text('${Ar.allCategories} (${d.acts.length})'), selected: childFilter == null,
+                      onSelected: (_) => setState(() => childFilter = null)),
+                  for (final k in fam.children)
+                    ChoiceChip(label: Text((k['nickname'] ?? k['name']) as String), selected: childFilter == k['id'],
+                        onSelected: (_) => setState(() => childFilter = k['id'] as String)),
+                ]),
               for (final cat in d.cats.where((c) => byCat.containsKey(c['id']))) ...[
                 SectionTitle(cat['name'] as String),
                 for (final a in byCat[cat['id']]!)
@@ -78,7 +90,8 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                       leading: Icon(iconFor(a['icon'] as String?), color: a['is_active'] == true ? Brand.emerald : Colors.grey),
                       title: Text(a['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text([
-                        Ar.kinds[a['kind']] ?? '',
+                        (a['frequency_label'] as String?) ?? Ar.kinds[a['kind']] ?? '',
+                        if (a['parent_assisted'] == true) Ar.parentAssisted,
                         fmtStars(a['default_points']),
                         d.assigns.where((x) => x['activity_id'] == a['id'] && x['is_active'] == true)
                             .map((x) => fam.childName(x['child_id'] as String?)).join('، '),
@@ -172,6 +185,8 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   late bool approval = (a?['requires_approval'] ?? true) as bool;
   late bool active = (a?['is_active'] ?? true) as bool;
   late bool schoolOnly = (a?['school_days_only'] ?? false) as bool;
+  late bool assisted = (a?['parent_assisted'] ?? false) as bool;
+  late final freqLabel = TextEditingController(text: a?['frequency_label'] as String?);
   late Set<int> weekdays = {...List<int>.from((a?['weekdays'] ?? <int>[]) as List)};
   late Map<String, TextEditingController> ratingCtl = {
     for (final e in Ar.ratings.keys)
@@ -200,7 +215,15 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
         'kind': kind,
         'default_points': int.parse(points.text),
         'max_per_period': int.parse(maxN.text),
-        'period': kind == 'weekly' ? 'week' : kind == 'one_time' ? 'total' : period,
+        'period': switch (kind) {
+          'weekly' => 'week',
+          'monthly' => 'month',
+          'occasional' => 'event',
+          'one_time' => 'total',
+          _ => period == 'week' || period == 'month' || period == 'event' || period == 'total' ? 'day' : period,
+        },
+        'parent_assisted': assisted,
+        'frequency_label': freqLabel.text.trim(),
         if (kind == 'weekdays') 'weekdays': weekdays.toList(),
         'school_days_only': schoolOnly,
         'target_value': target.text.isEmpty ? null : num.parse(target.text),
@@ -305,7 +328,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                 controller: maxN,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(labelText: '${Ar.maxPerPeriod} ${kind == 'weekly' ? Ar.perWeek : kind == 'one_time' ? Ar.total : Ar.perDay}'),
+                decoration: InputDecoration(labelText: '${Ar.maxPerPeriod} ${switch (kind) { 'weekly' => Ar.perWeek, 'monthly' => Ar.perMonth, 'one_time' => Ar.total, _ => Ar.perDay }}'),
                 validator: (v) => (int.tryParse(v ?? '') ?? 0) < 1 ? Ar.required : null,
               ),
             ),
@@ -331,6 +354,13 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               subtitle: approval ? null : const Text('سيحصل الطفل على النجوم فور الإرسال')),
           SwitchListTile(value: schoolOnly, onChanged: (v) => setState(() => schoolOnly = v), title: const Text(Ar.schoolDaysOnly),
               subtitle: const Text('يتوقف تلقائياً في عطلة نهاية الأسبوع والإجازات')),
+          SwitchListTile(value: assisted, onChanged: (v) => setState(() => assisted = v), title: const Text(Ar.parentAssisted),
+              subtitle: const Text('مناسب للأطفال الصغار: يقوم به الطفل مع ولي الأمر')),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: TextField(controller: freqLabel, maxLength: 40,
+                decoration: const InputDecoration(labelText: Ar.frequencyLabel, hintText: 'مثال: لكل اختبار، أسبوعي')),
+          ),
           SwitchListTile(value: active, onChanged: (v) => setState(() => active = v), title: const Text(Ar.active)),
           const SectionTitle(Ar.pointsFor),
           for (final k in kids)
