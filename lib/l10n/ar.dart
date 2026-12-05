@@ -182,6 +182,22 @@ class Ar {
   static const maxPerPeriod = 'الحد الأقصى';
   static const perDay = 'في اليوم';
   static const perWeek = 'في الأسبوع';
+  static const perMonth = 'في الشهر';
+  static const parentAssisted = 'بمساعدة ولي الأمر';
+  static const frequencyLabel = 'وصف التكرار (اختياري)';
+  static const specialMoments = 'إنجازات خاصة';
+  static const specialMomentsHint = 'سجّلها عندما تحدث، مثل اختبار أو حفظ سورة';
+  static const dreamRewards = 'مكافآت الأحلام';
+  static const dreamHint = 'ادّخر نجومك يوماً بعد يوم للوصول إلى حلمك';
+  static const allCategories = 'الكل';
+  static const rewardCategory = 'الفئة';
+  static const pricingMode = 'طريقة التسعير';
+  static const pricingCash = 'نقدي';
+  static const pricingItem = 'هدية أو نشاط';
+  static const pricingFixed = 'سعر ثابت';
+  static const valueQar = 'القيمة بالريال';
+  static const savingsGoal = 'مكافأة حلم (هدف ادخار)';
+  static const pricingRule = 'النقدي: كل ١ ريال = ٥٠ نجمة • الهدايا والأنشطة: كل ١ ريال = ٣٠ نجمة';
   static const total = 'إجمالاً';
   static const needsApproval = 'يتطلب موافقة ولي الأمر';
   static const schoolDaysOnly = 'أيام الدراسة فقط';
@@ -231,6 +247,8 @@ class Ar {
     'once_daily': 'مرة في اليوم',
     'multi_daily': 'عدة مرات في اليوم',
     'weekly': 'أسبوعي',
+    'monthly': 'شهري',
+    'occasional': 'عند حدوثه (لكل مرة)',
     'weekdays': 'أيام محددة',
     'one_time': 'مرة واحدة',
     'duration': 'حسب المدة',
