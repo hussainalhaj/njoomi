@@ -1,0 +1,225 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'api.dart';
+import 'config.dart';
+import 'offline.dart';
+import 'secure_session_storage.dart';
+
+enum AppMode { loading, unconfigured, signedOut, parentSetup, parent, childPairing, childPicker, child }
+
+class SessionState {
+  const SessionState(this.mode, {this.childId, this.profiles = const [], this.error, this.parkedChildDevice = false});
+  final AppMode mode;
+  final String? childId;
+  final List<Map<String, dynamic>> profiles;
+  final String? error;
+  /// True when a parent signed in on a paired child device (admin mode).
+  final bool parkedChildDevice;
+}
+
+final sessionProvider = StateNotifierProvider<SessionController, SessionState>((ref) => SessionController());
+
+class SessionController extends StateNotifier<SessionState> {
+  SessionController() : super(const SessionState(AppMode.loading));
+
+  Api get api => Api.instance;
+  GoTrueClient get auth => Supabase.instance.client.auth;
+
+  Future<void> bootstrap() async {
+    if (!AppConfig.isConfigured) {
+      state = const SessionState(AppMode.unconfigured);
+      return;
+    }
+    final user = auth.currentUser;
+    final parked = await ParkedChildSession.read() != null;
+    if (user == null) {
+      state = const SessionState(AppMode.signedOut);
+      return;
+    }
+    try {
+      if (user.isAnonymous) {
+        await _routeChildDevice();
+      } else {
+        try {
+          await api.parentDashboard();
+          state = SessionState(AppMode.parent, parkedChildDevice: parked);
+        } on AppException catch (e) {
+          if (e.code == 'FORBIDDEN') {
+            state = SessionState(AppMode.parentSetup, parkedChildDevice: parked);
+          } else if (e.isNetwork) {
+            state = SessionState(AppMode.parent, parkedChildDevice: parked, error: e.message);
+          } else {
+            rethrow;
+          }
+        }
+      }
+    } on AppException catch (e) {
+      if (e.code == 'session_expired') {
+        await auth.signOut();
+        state = const SessionState(AppMode.signedOut);
+      } else {
+        state = SessionState(AppMode.signedOut, error: e.message);
+      }
+    }
+  }
+
+  Future<void> _routeChildDevice() async {
+    List<Map<String, dynamic>> profiles;
+    try {
+      profiles = await api.deviceProfiles();
+      await OfflineCache.put('device_profiles', profiles);
+    } on AppException catch (e) {
+      if (!e.isNetwork) rethrow;
+      final c = await OfflineCache.get('device_profiles');
+      profiles = c == null ? [] : List<Map<String, dynamic>>.from((c.value as List).map((x) => Map<String, dynamic>.from(x as Map)));
+      if (profiles.isEmpty) rethrow;
+    }
+    if (profiles.isEmpty) {
+      state = const SessionState(AppMode.childPairing);   // never paired, or revoked
+    } else if (profiles.length == 1 && profiles.first['has_pin'] != true) {
+      state = SessionState(AppMode.child, childId: profiles.first['id'] as String, profiles: profiles);
+    } else {
+      state = SessionState(AppMode.childPicker, profiles: profiles);
+    }
+  }
+
+  // ---------------------------------------------------------------- parent auth
+  Future<void> signIn(String email, String password) async {
+    try {
+      await auth.signInWithPassword(email: email.trim(), password: password);
+    } catch (e) {
+      throw mapError(e);
+    }
+    await bootstrap();
+  }
+
+  /// Returns true when the account needs email confirmation first.
+  Future<bool> register(String email, String password) async {
+    try {
+      final r = await auth.signUp(email: email.trim(), password: password, emailRedirectTo: AppConfig.authRedirect);
+      if (r.session == null) return true;
+    } catch (e) {
+      throw mapError(e);
+    }
+    await bootstrap();
+    return false;
+  }
+
+  Future<void> resetPassword(String email) async {
+    try {
+      await auth.resetPasswordForEmail(email.trim(), redirectTo: AppConfig.authRedirect);
+    } catch (e) {
+      throw mapError(e);
+    }
+  }
+
+  Future<void> signOut() async {
+    try {
+      await auth.signOut();
+    } catch (_) {}
+    await OfflineCache.clearAll();
+    await ParkedChildSession.clear();
+    state = const SessionState(AppMode.signedOut);
+  }
+
+  // ---------------------------------------------------------------- child device
+  Future<void> pairDevice(String code) async {
+    try {
+      if (auth.currentUser == null) await auth.signInAnonymously();
+    } catch (e) {
+      throw mapError(e);
+    }
+    final r = await api.rpc('redeem_pairing_code', {'p_code': code.trim().toUpperCase(), 'p_label': 'Android'});
+    if (r is Map && r['error'] != null) throw AppException(r['error'] as String);
+    await _routeChildDevice();
+  }
+
+  Future<bool> selectChild(String childId, {String? pin}) async {
+    final p = state.profiles.firstWhere((x) => x['id'] == childId);
+    if (p['has_pin'] == true && p['unlocked'] != true) {
+      final ok = await api.rpc<bool>('unlock_child', {'p_child': childId, 'p_pin': pin ?? ''});
+      if (!ok) return false;
+    }
+    state = SessionState(AppMode.child, childId: childId, profiles: state.profiles);
+    return true;
+  }
+
+  Future<void> leaveChild() async {
+    final id = state.childId;
+    if (id != null && state.profiles.length > 1) {
+      try {
+        await api.rpc('lock_child', {'p_child': id});
+      } catch (_) {}
+    }
+    await _routeChildDevice();
+  }
+
+  /// A parent wants admin mode on a shared/child device: park the device session
+  /// and sign in with the parent account. Required by the spec before admin access.
+  Future<void> parentSignInOnChildDevice(String email, String password) async {
+    final refresh = auth.currentSession?.refreshToken;
+    if (refresh != null) await ParkedChildSession.park(refresh);
+    try {
+      await auth.signInWithPassword(email: email.trim(), password: password);
+    } catch (e) {
+      await _restoreParked();
+      throw mapError(e);
+    }
+    await bootstrap();
+  }
+
+  Future<void> exitParentMode() async {
+    try {
+      await auth.signOut();
+    } catch (_) {}
+    await _restoreParked();
+  }
+
+  Future<void> _restoreParked() async {
+    final t = await ParkedChildSession.read();
+    await ParkedChildSession.clear();
+    if (t != null) {
+      try {
+        await auth.setSession(t);
+      } catch (_) {}
+    }
+    await bootstrap();
+  }
+}
+
+// ---------------------------------------------------------------- preferences
+class UiPrefs {
+  const UiPrefs({this.themeMode = ThemeMode.system, this.reduceMotion = false});
+  final ThemeMode themeMode;
+  final bool reduceMotion;
+}
+
+final uiPrefsProvider = StateNotifierProvider<UiPrefsController, UiPrefs>((ref) => UiPrefsController()..load());
+
+class UiPrefsController extends StateNotifier<UiPrefs> {
+  UiPrefsController() : super(const UiPrefs());
+
+  Future<void> load() async {
+    final p = await SharedPreferences.getInstance();
+    state = UiPrefs(
+      themeMode: ThemeMode.values[p.getInt('theme_mode') ?? 0],
+      reduceMotion: p.getBool('reduce_motion') ?? false,
+    );
+  }
+
+  Future<void> setTheme(ThemeMode m) async {
+    state = UiPrefs(themeMode: m, reduceMotion: state.reduceMotion);
+    (await SharedPreferences.getInstance()).setInt('theme_mode', m.index);
+  }
+
+  Future<void> setReduceMotion(bool v) async {
+    state = UiPrefs(themeMode: state.themeMode, reduceMotion: v);
+    (await SharedPreferences.getInstance()).setBool('reduce_motion', v);
+  }
+}
+
+bool reduceMotionOf(BuildContext context, WidgetRef ref) =>
+    ref.read(uiPrefsProvider).reduceMotion || MediaQuery.of(context).disableAnimations;
