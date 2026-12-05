@@ -28,6 +28,10 @@ class SessionController extends StateNotifier<SessionState> {
   Api get api => Api.instance;
   GoTrueClient get auth => Supabase.instance.client.auth;
 
+  /// Set after a parent types their password, so the app can offer biometric unlock once.
+  bool justSignedIn = false;
+  String? get userId => auth.currentUser?.id;
+
   Future<void> bootstrap() async {
     if (!AppConfig.isConfigured) {
       state = const SessionState(AppMode.unconfigured);
@@ -93,6 +97,8 @@ class SessionController extends StateNotifier<SessionState> {
     } catch (e) {
       throw mapError(e);
     }
+    await OfflineCache.clearAll();   // never show another account's cached data
+    justSignedIn = true;
     await bootstrap();
   }
 
