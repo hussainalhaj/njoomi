@@ -8,6 +8,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/api.dart';
+import '../../core/biometric.dart';
+import '../../core/countries.dart';
+import '../../core/country_picker.dart';
 import '../../core/format.dart';
 import '../../core/media.dart';
 import '../../core/session.dart';
@@ -75,12 +78,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               ListTile(
                 leading: const Icon(Icons.schedule),
-                title: const Text(Ar.timeZone),
-                subtitle: Text(d.family['time_zone'] as String, textDirection: TextDirection.ltr),
+                title: const Text('${Ar.country} و${Ar.timeZone}'),
+                subtitle: Text('${countryByCode(d.family['country'] as String?)?.name ?? d.family['country']} • ${d.family['time_zone']}'),
                 onTap: () async {
-                  final v = await promptText(context, Ar.timeZone, label: 'مثال: Asia/Qatar', initial: d.family['time_zone'] as String);
-                  if (v == null || !context.mounted) return;
-                  await guard(context, () => api.rpc('update_family', {'p_patch': {'time_zone': v}}), success: 'تم الحفظ');
+                  var c = (d.family['country'] ?? 'QA') as String;
+                  var z = d.family['time_zone'] as String;
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (dc) => StatefulBuilder(
+                      builder: (dc, setS) => AlertDialog(
+                        title: const Text(Ar.timeZone),
+                        content: SizedBox(
+                          width: 420,
+                          child: CountryTimeZoneFields(country: c, timeZone: z, onChanged: (nc, nz) => setS(() {
+                            c = nc;
+                            z = nz;
+                          })),
+                        ),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text(Ar.cancel)),
+                          FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Text(Ar.save)),
+                        ],
+                      ),
+                    ),
+                  );
+                  if (ok != true || !context.mounted) return;
+                  await guard(context, () => api.rpc('update_family', {'p_patch': {'country': c, 'time_zone': z}}), success: 'تم الحفظ');
                   reload();
                 },
               ),
@@ -228,6 +251,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ])),
             const SectionTitle(Ar.privacy),
             Card(child: Column(children: [
+              const _BiometricTile(),
               ListTile(leading: const Icon(Icons.policy_outlined), title: const Text('سياسة الخصوصية وشروط الاستخدام'),
                   onTap: () => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => const PolicySheet())),
               ListTile(leading: const Icon(Icons.download_outlined), title: const Text(Ar.exportData), subtitle: const Text('ملف JSON'),
@@ -295,4 +319,46 @@ class _SettingsData {
   _SettingsData(this.settings, this.family, this.members, this.holidays);
   final Map<String, dynamic> settings, family;
   final List<Map<String, dynamic>> members, holidays;
+}
+
+class _BiometricTile extends ConsumerStatefulWidget {
+  const _BiometricTile();
+  @override
+  ConsumerState<_BiometricTile> createState() => _BiometricTileState();
+}
+
+class _BiometricTileState extends ConsumerState<_BiometricTile> {
+  bool? available;
+  bool on = false;
+
+  String? get uid => ref.read(sessionProvider.notifier).userId;
+
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      final av = await Biometric.available();
+      final en = uid == null ? false : await Biometric.enabled(uid!);
+      if (mounted) setState(() {
+        available = av;
+        on = en;
+      });
+    }();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (available != true || uid == null) return const SizedBox.shrink();
+    return SwitchListTile(
+      secondary: const Icon(Icons.fingerprint),
+      title: const Text('الدخول بالبصمة'),
+      subtitle: const Text('اطلب البصمة أو بصمة الوجه عند فتح التطبيق'),
+      value: on,
+      onChanged: (v) async {
+        if (v && !await Biometric.authenticate('أكّد هويتك لتفعيل الدخول بالبصمة')) return;
+        await Biometric.setEnabled(uid!, v);
+        if (mounted) setState(() => on = v);
+      },
+    );
+  }
 }

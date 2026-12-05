@@ -25,6 +25,37 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
   String? category;
   String? childFilter;
   List<String> _cats = [];
+  bool selecting = false;
+  final selected = <String>{};
+  List<Map<String, dynamic>> _shown = [];
+
+  void _toggle(String id) => setState(() => selected.contains(id) ? selected.remove(id) : selected.add(id));
+
+  Future<void> _bulk(String action) async {
+    final ids = selected.toList();
+    if (ids.isEmpty) return;
+    if (action == 'archive' &&
+        !await confirmDialog(context, 'حذف ${ids.length} مكافأة',
+            'ستُزال المكافآت المحددة من المتجر نهائياً، وتبقى الطلبات السابقة في السجل.', destructive: true)) {
+      return;
+    }
+    if (!mounted) return;
+    final ok = await guard(context, () async {
+      if (action == 'archive') {
+        await Api.instance.rpc('archive_rewards', {'p_ids': ids});
+      } else {
+        await Api.instance.rpc('set_rewards_active', {'p_ids': ids, 'p_active': action == 'show'});
+      }
+      return true;
+    }, success: switch (action) { 'hide' => 'تم إخفاء ${ids.length} مكافأة', 'show' => 'تم إظهار ${ids.length} مكافأة', _ => 'تم الحذف' });
+    if (ok == true && mounted) {
+      setState(() {
+        selected.clear();
+        selecting = false;
+      });
+      _key.currentState?.reload();
+    }
+  }
 
   Future<void> _edit([Map<String, dynamic>? r]) async {
     final saved = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => RewardEditor(reward: r, categories: _cats)));
@@ -39,7 +70,28 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        floatingActionButton: FloatingActionButton.extended(
+        bottomNavigationBar: !selecting
+            ? null
+            : SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  child: Row(children: [
+                    Expanded(child: FilledButton.icon(
+                        onPressed: selected.isEmpty ? null : () => _bulk('hide'),
+                        icon: const Icon(Icons.visibility_off_outlined), label: Text('إخفاء (${selected.length})'))),
+                    const SizedBox(width: 6),
+                    Expanded(child: OutlinedButton.icon(
+                        onPressed: selected.isEmpty ? null : () => _bulk('show'),
+                        icon: const Icon(Icons.visibility_outlined), label: const Text('إظهار'))),
+                    const SizedBox(width: 6),
+                    IconButton.outlined(
+                        tooltip: Ar.delete,
+                        onPressed: selected.isEmpty ? null : () => _bulk('archive'),
+                        icon: const Icon(Icons.delete_outline, color: Brand.danger)),
+                  ]),
+                ),
+              ),
+        floatingActionButton: selecting ? null : FloatingActionButton.extended(
           heroTag: 'add-reward',
           onPressed: () => _edit(),
           icon: const Icon(Icons.add_photo_alternate_outlined),
@@ -58,6 +110,7 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
             bool forChild(Map<String, dynamic> r) => childFilter == null || r['all_children'] == true ||
                 d.assigns.any((x) => x['reward_id'] == r['id'] && x['child_id'] == childFilter);
             final rows = d.rewards.where((r) => forChild(r) && (category == null || r['category'] == category)).toList();
+            _shown = rows;
             return RefreshIndicator(
               onRefresh: reload,
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
@@ -90,8 +143,26 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
                     ]),
                   ),
                 ],
-                Padding(padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Text('${rows.length} مكافأة', style: Theme.of(context).textTheme.bodySmall)),
+                Row(children: [
+                  Text(selecting ? '${selected.length} من ${rows.length} محددة' : '${rows.length} مكافأة',
+                      style: Theme.of(context).textTheme.bodySmall),
+                  const Spacer(),
+                  if (selecting)
+                    TextButton(
+                      onPressed: () => setState(() => selected.length == _shown.length
+                          ? selected.clear()
+                          : selected.addAll(_shown.map((r) => r['id'] as String))),
+                      child: Text(selected.length == rows.length && rows.isNotEmpty ? 'إلغاء الكل' : 'تحديد الكل'),
+                    ),
+                  TextButton.icon(
+                    icon: Icon(selecting ? Icons.close : Icons.checklist),
+                    label: Text(selecting ? Ar.cancel : 'تحديد عدة مكافآت'),
+                    onPressed: () => setState(() {
+                      selecting = !selecting;
+                      selected.clear();
+                    }),
+                  ),
+                ]),
                 if (rows.isEmpty) const EmptyView(text: 'لا توجد مكافآت. أضف أول مكافأة!'),
                 GridView.builder(
                   shrinkWrap: true,
@@ -101,10 +172,20 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
                   itemCount: rows.length,
                   itemBuilder: (c, i) {
                     final r = rows[i];
+                    final id = r['id'] as String;
+                    final isSel = selected.contains(id);
                     return Card(
                       clipBehavior: Clip.antiAlias,
+                      shape: isSel
+                          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
+                              side: BorderSide(color: Theme.of(context).colorScheme.primary, width: 3))
+                          : null,
                       child: InkWell(
-                        onTap: () => _edit(r),
+                        onTap: () => selecting ? _toggle(id) : _edit(r),
+                        onLongPress: () => setState(() {
+                          selecting = true;
+                          selected.add(id);
+                        }),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                           Stack(children: [
                             RewardImage(reward: r, height: 120),
@@ -117,8 +198,14 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
                               const PositionedDirectional(top: 6, end: 6,
                                   child: Chip(visualDensity: VisualDensity.compact, label: Text('✨ حلم'))),
                             if (r['is_active'] != true)
-                              const PositionedDirectional(top: 6, start: 6,
-                                  child: Chip(visualDensity: VisualDensity.compact, label: Text('مخفية'))),
+                              const PositionedDirectional(bottom: 6, start: 6,
+                                  child: Chip(visualDensity: VisualDensity.compact, avatar: Icon(Icons.visibility_off, size: 16),
+                                      label: Text('مخفية'))),
+                            if (selecting)
+                              PositionedDirectional(top: 2, start: 2,
+                                  child: Checkbox(value: isSel, onChanged: (_) => _toggle(id),
+                                      fillColor: WidgetStateProperty.resolveWith(
+                                          (s) => s.contains(WidgetState.selected) ? null : Colors.white))),
                           ]),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),

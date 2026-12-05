@@ -2,26 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api.dart';
+import '../../core/country_picker.dart';
 import '../../core/format.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 
-const countries = <String, (String, String)>{
-  'QA': ('قطر', 'Asia/Qatar'),
-  'SA': ('السعودية', 'Asia/Riyadh'),
-  'AE': ('الإمارات', 'Asia/Dubai'),
-  'KW': ('الكويت', 'Asia/Kuwait'),
-  'BH': ('البحرين', 'Asia/Bahrain'),
-  'OM': ('عُمان', 'Asia/Muscat'),
-  'JO': ('الأردن', 'Asia/Amman'),
-  'EG': ('مصر', 'Africa/Cairo'),
-  'MA': ('المغرب', 'Africa/Casablanca'),
-  'TR': ('تركيا', 'Europe/Istanbul'),
-  'GB': ('المملكة المتحدة', 'Europe/London'),
-  'US': ('الولايات المتحدة', 'America/New_York'),
-};
 
 /// Parent onboarding: family → children → activities → rewards → done.
 class SetupWizard extends ConsumerStatefulWidget {
@@ -182,22 +169,13 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
         const SizedBox(height: 14),
         TextField(controller: parentName, decoration: const InputDecoration(labelText: Ar.yourName)),
         const SizedBox(height: 14),
-        DropdownButtonFormField<String>(
-          value: country,
-          decoration: const InputDecoration(labelText: Ar.country),
-          items: [for (final e in countries.entries) DropdownMenuItem(value: e.key, child: Text(e.value.$1))],
-          onChanged: (v) => setState(() {
-            country = v!;
-            tz = countries[v]!.$2;
+        CountryTimeZoneFields(
+          country: country,
+          timeZone: tz,
+          onChanged: (c, z) => setState(() {
+            country = c;
+            tz = z;
           }),
-        ),
-        const SizedBox(height: 14),
-        TextFormField(
-          key: ValueKey(tz),
-          initialValue: tz,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: Ar.timeZone, helperText: 'يُحدد بداية اليوم الجديد للأنشطة'),
-          onChanged: (v) => tz = v.trim(),
         ),
         const SizedBox(height: 24),
         const Divider(),
