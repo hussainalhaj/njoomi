@@ -740,3 +740,17 @@ def test_reward_catalog_fields(fam):
     p.rpc("upsert_reward", rid, J({"name": "رحلة", "value_qar": 25, "pricing_mode": "cash"}))
     row = p.q("select category, pricing_mode, value_qar from rewards where id=%s", rid)[0]
     assert row[0] == "مكافآت الأحلام" and row[1] == "cash" and float(row[2]) == 25
+
+
+def test_bulk_hide_and_archive_rewards(fam):
+    p, k = fam["parent"], fam["kids"]
+    ids = [fam["rewards"]["ice_cream"], fam["rewards"]["new_toy"]]
+    p.rpc("set_child_goal", k["مريم"], ids[0])
+    assert p.rpc("set_rewards_active", ids, False) == 2
+    assert p.q("select count(*) from rewards where id = any(%s) and is_active", ids)[0][0] == 0
+    assert p.q("select count(*) from child_goals where reward_id = any(%s)", ids)[0][0] == 0
+    dev = pair(p, [k["حمزة"]])
+    raises("FORBIDDEN", dev.rpc, "set_rewards_active", ids, True)
+    assert p.rpc("set_rewards_active", ids, True) == 2
+    assert p.rpc("archive_rewards", [ids[1]]) == 1
+    assert p.q("select archived_at is not null from rewards where id=%s", ids[1])[0][0]
