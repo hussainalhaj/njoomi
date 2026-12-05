@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,16 +10,18 @@ class Biometric {
   static final _auth = LocalAuthentication();
 
   static Future<bool> available() async {
+    if (kIsWeb) return false;   // browsers (the iPad web app) have no biometric API here
     try {
       return await _auth.isDeviceSupported() && await _auth.canCheckBiometrics &&
           (await _auth.getAvailableBiometrics()).isNotEmpty;
-    } on PlatformException {
+    } catch (_) {
       return false;
     }
   }
 
   /// Shows the phone's own biometric sheet. The phone PIN/pattern is accepted as a fallback, like banking apps.
   static Future<bool> authenticate(String reason) async {
+    if (kIsWeb) return false;
     try {
       return await _auth.authenticate(
         localizedReason: reason,
