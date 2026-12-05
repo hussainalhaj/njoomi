@@ -171,7 +171,7 @@ class _StartScreenState extends ConsumerState<StartScreen> with WidgetsBindingOb
     });
     final signedIn = mode != AppMode.signedOut && mode != AppMode.unconfigured && !(mode == AppMode.loading && !hadSession);
     final showIntro = !welcomed && !signedIn;
-    return Stack(children: [
+    return Stack(fit: StackFit.expand, children: [
       const RootGate(),
       if (showIntro) Positioned.fill(child: NjoomiIntro(onDone: () => setState(() => welcomed = true))),
       if (checking && !showIntro) const Positioned.fill(child: SplashScreen()),
