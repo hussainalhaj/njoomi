@@ -36,6 +36,11 @@ flutter_launcher_icons:
   adaptive_icon_background: "#126B59"
   adaptive_icon_foreground: assets/icon/icon_foreground.png
   min_sdk_android: 23
+  web:
+    generate: true
+    image_path: assets/icon/icon.png
+    background_color: "#126B59"
+    theme_color: "#126B59"
 
 flutter:
   uses-material-design: true
