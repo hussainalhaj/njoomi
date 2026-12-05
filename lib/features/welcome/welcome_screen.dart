@@ -7,16 +7,16 @@ import '../../l10n/ar.dart';
 
 /// Branded welcome shown each time the app opens. The skip button appears after
 /// three seconds; tapping it continues to sign-in (or straight home when already signed in).
-class WelcomeScreen extends StatefulWidget {
-  const WelcomeScreen({super.key, required this.onDone, this.skipDelay = const Duration(seconds: 3)});
+class NjoomiIntro extends StatefulWidget {
+  const NjoomiIntro({super.key, required this.onDone, this.skipDelay = const Duration(seconds: 3)});
   final VoidCallback onDone;
   final Duration skipDelay;
 
   @override
-  State<WelcomeScreen> createState() => _WelcomeScreenState();
+  State<NjoomiIntro> createState() => _NjoomiIntroState();
 }
 
-class _WelcomeScreenState extends State<WelcomeScreen> {
+class _NjoomiIntroState extends State<NjoomiIntro> {
   bool showSkip = false;
   Timer? _timer;
 

@@ -69,7 +69,7 @@ class _StartScreenState extends State<StartScreen> {
   @override
   Widget build(BuildContext context) => Stack(children: [
         const RootGate(),
-        if (!welcomed) Positioned.fill(child: WelcomeScreen(onDone: () => setState(() => welcomed = true))),
+        if (!welcomed) Positioned.fill(child: NjoomiIntro(onDone: () => setState(() => welcomed = true))),
       ]);
 }
 

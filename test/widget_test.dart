@@ -32,7 +32,7 @@ void main() {
 
   testWidgets('welcome skip button appears only after three seconds', (t) async {
     var done = false;
-    await t.pumpWidget(host(WelcomeScreen(onDone: () => done = true)));
+    await t.pumpWidget(host(NjoomiIntro(onDone: () => done = true)));
     final skip = find.byKey(const Key('welcome-skip'));
     expect(t.widget<AnimatedOpacity>(find.ancestor(of: skip, matching: find.byType(AnimatedOpacity))).opacity, 0);
     await t.tap(skip, warnIfMissed: false);
