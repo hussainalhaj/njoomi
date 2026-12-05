@@ -52,7 +52,9 @@ class SessionController extends StateNotifier<SessionState> {
           state = SessionState(AppMode.parent, parkedChildDevice: parked);
         } on AppException catch (e) {
           if (e.code == 'FORBIDDEN') {
-            state = SessionState(AppMode.parentSetup, parkedChildDevice: parked);
+            // Not in a family yet: join the family that invited this email, if there is one.
+            final joined = await _acceptEmailInvite();
+            state = SessionState(joined ? AppMode.parent : AppMode.parentSetup, parkedChildDevice: parked);
           } else if (e.isNetwork) {
             state = SessionState(AppMode.parent, parkedChildDevice: parked, error: e.message);
           } else {
@@ -68,6 +70,20 @@ class SessionController extends StateNotifier<SessionState> {
         state = SessionState(AppMode.signedOut, error: e.message);
       }
     }
+  }
+
+  Future<bool> _acceptEmailInvite() async {
+    try {
+      return await api.rpc('accept_my_email_invite') != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// True for a parent who joined from an email invitation and has not chosen a password yet.
+  bool get needsInvitePassword {
+    final m = auth.currentUser?.userMetadata;
+    return m?['njoomi_invited'] == true && m?['njoomi_password_set'] != true;
   }
 
   Future<void> _routeChildDevice() async {
