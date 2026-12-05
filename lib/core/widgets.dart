@@ -366,3 +366,22 @@ class BrandMark extends StatelessWidget {
         Text(Ar.slogan, style: Theme.of(context).textTheme.titleSmall),
       ]);
 }
+
+
+/// Puts the faded Ali mascot picture behind a screen (sign-in, sign-up and child code screens).
+class MascotBackground extends StatelessWidget {
+  const MascotBackground({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Opacity(
+              opacity: 0.16,
+              child: Image.asset('assets/welcome/ali_bg.jpg', fit: BoxFit.cover, alignment: Alignment.center),
+            ),
+          ),
+        ),
+        child,
+      ]);
+}
