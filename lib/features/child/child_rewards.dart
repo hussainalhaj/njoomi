@@ -9,10 +9,17 @@ import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import 'child_shell.dart';
 
-Future<List<Map<String, dynamic>>> loadRewards() async {
-  final r = await liveOrCached<List<dynamic>>('rewards', () => Api.instance.select('rewards',
-      columns: 'id,name,description,icon,image_path,cost,inventory,available_from,available_to,is_active',
-      eq: {'is_active': true}, order: 'sort_order', ascending: true));
+Future<List<Map<String, dynamic>>> loadRewards(String childId) async {
+  // A shared device can see rewards of several children; keep only this child's.
+  final r = await liveOrCached<List<dynamic>>('rewards-$childId', () async {
+    final rows = await Api.instance.select('rewards',
+        columns: 'id,name,description,icon,image_path,cost,inventory,available_from,available_to,is_active,'
+            'all_children,category,value_qar,pricing_mode,is_savings_goal,max_per_child',
+        eq: {'is_active': true}, order: 'sort_order', ascending: true);
+    final mine = (await Api.instance.select('reward_assignments', columns: 'reward_id', eq: {'child_id': childId}))
+        .map((e) => e['reward_id']).toSet();
+    return rows.where((x) => x['all_children'] == true || mine.contains(x['id'])).toList();
+  });
   return List<Map<String, dynamic>>.from(r.value.map((e) => Map<String, dynamic>.from(e as Map)));
 }
 
@@ -48,58 +55,179 @@ class RewardImage extends StatelessWidget {
   }
 }
 
-class ChildRewards extends StatelessWidget {
+class ChildRewards extends StatefulWidget {
   const ChildRewards({super.key, required this.data});
   final ChildData data;
+  @override
+  State<ChildRewards> createState() => _ChildRewardsState();
+}
+
+class _ChildRewardsState extends State<ChildRewards> {
+  String? category; // null = all
+
+  ChildData get data => widget.data;
 
   @override
   Widget build(BuildContext context) {
     final available = asInt(data.summary?['available']);
     return Loader<List<Map<String, dynamic>>>(
-      load: loadRewards,
-      builder: (context, rewards, reload) => RefreshIndicator(
-        onRefresh: () async {
-          await data.refresh();
-          await reload();
-        },
-        child: CustomScrollView(slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Row(children: [
-                Expanded(child: Text(Ar.rewardStore,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800))),
-                StarCount(available, size: 20),
-              ]),
+      key: ValueKey('rewards-${data.childId}'),
+      load: () => loadRewards(data.childId),
+      builder: (context, rewards, reload) {
+        final dreams = rewards.where((r) => r['is_savings_goal'] == true).toList();
+        final regular = rewards.where((r) => r['is_savings_goal'] != true).toList();
+        final cats = <String>[];
+        for (final r in regular) {
+          final c = (r['category'] as String?) ?? 'أخرى';
+          if (!cats.contains(c)) cats.add(c);
+        }
+        final shown = category == null ? regular : regular.where((r) => ((r['category'] as String?) ?? 'أخرى') == category).toList();
+        final groups = <String, List<Map<String, dynamic>>>{};
+        for (final r in shown) {
+          groups.putIfAbsent((r['category'] as String?) ?? 'أخرى', () => []).add(r);
+        }
+        return RefreshIndicator(
+          onRefresh: () async {
+            await data.refresh();
+            await reload();
+          },
+          child: CustomScrollView(slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Row(children: [
+                  Expanded(child: Text(Ar.rewardStore,
+                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800))),
+                  StarCount(available, size: 20),
+                ]),
+              ),
             ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  icon: const Icon(Icons.history),
-                  label: const Text(Ar.myRedemptions),
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RedemptionHistory(data: data))),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.history),
+                    label: const Text(Ar.myRedemptions),
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RedemptionHistory(data: data))),
+                  ),
                 ),
               ),
             ),
-          ),
-          if (rewards.isEmpty)
-            const SliverFillRemaining(child: EmptyView(text: 'لا توجد مكافآت بعد. اطلب من ولي أمرك إضافة مكافآت.'))
-          else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 260, mainAxisSpacing: 14, crossAxisSpacing: 14, childAspectRatio: 0.72),
+            if (rewards.isEmpty)
+              const SliverFillRemaining(child: EmptyView(text: 'لا توجد مكافآت بعد. اطلب من ولي أمرك إضافة مكافآت.')),
+            if (dreams.isNotEmpty) ...[
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: Text('✨ ${Ar.dreamRewards}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                ),
+              ),
+              const SliverToBoxAdapter(
+                child: Padding(padding: EdgeInsets.fromLTRB(16, 2, 16, 8), child: Text(Ar.dreamHint)),
+              ),
+              SliverList(
                 delegate: SliverChildBuilderDelegate(
-                  (c, i) => _RewardCard(reward: rewards[i], available: available, data: data, onChanged: reload),
-                  childCount: rewards.length,
+                  (c, i) => Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: _DreamCard(reward: dreams[i], available: available, data: data, onChanged: reload),
+                  ),
+                  childCount: dreams.length,
                 ),
               ),
-            ),
+            ],
+            if (cats.length > 1)
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 52,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: ChoiceChip(label: const Text(Ar.allCategories), selected: category == null,
+                            onSelected: (_) => setState(() => category = null)),
+                      ),
+                      for (final c in cats)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: ChoiceChip(label: Text(c), selected: category == c,
+                              onSelected: (_) => setState(() => category = c)),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            for (final g in groups.entries) ...[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                  child: Text(g.key, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 260, mainAxisSpacing: 14, crossAxisSpacing: 14, childAspectRatio: 0.72),
+                  delegate: SliverChildBuilderDelegate(
+                    (c, i) => _RewardCard(reward: g.value[i], available: available, data: data, onChanged: reload),
+                    childCount: g.value.length,
+                  ),
+                ),
+              ),
+            ],
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+/// A big, motivating card for a dream reward: picture, how far along the child is, and a goal button.
+class _DreamCard extends StatelessWidget {
+  const _DreamCard({required this.reward, required this.available, required this.data, required this.onChanged});
+  final Map<String, dynamic> reward;
+  final int available;
+  final ChildData data;
+  final Future<void> Function() onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final cost = asInt(reward['cost']);
+    final pct = cost == 0 ? 1.0 : (available / cost).clamp(0.0, 1.0);
+    final left = (cost - available).clamp(0, cost).toInt();
+    final isGoal = data.summary?['goal']?['reward_id'] == reward['id'];
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: Brand.gold, width: 2)),
+      child: InkWell(
+        onTap: () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => RewardDetail(reward: reward, data: data, onChanged: onChanged))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Hero(tag: 'reward-${reward['id']}', child: RewardImage(reward: reward, height: 170)),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text(reward['name'] as String,
+                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
+                if (isGoal) const Chip(avatar: Icon(Icons.flag, size: 16), label: Text(Ar.myGoal), visualDensity: VisualDensity.compact),
+              ]),
+              const SizedBox(height: 6),
+              StarCount(cost, size: 18),
+              const SizedBox(height: 10),
+              ClipRRect(borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(value: pct, minHeight: 12, backgroundColor: Brand.gold.withValues(alpha: 0.25))),
+              const SizedBox(height: 6),
+              Text(left == 0 ? Ar.goalReached : '${Ar.goalLeft(left)} (${(pct * 100).round()}%)',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+          ),
         ]),
       ),
     );

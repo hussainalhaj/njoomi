@@ -48,8 +48,10 @@ class ChildTasks extends StatelessWidget {
           onRefresh: data.refresh,
           child: ListView(children: const [SizedBox(height: 120), EmptyView(text: 'لا توجد مهام لهذا اليوم. استمتع بيومك!')]));
     }
+    // "When it happens" activities (an exam, a new surah…) live in their own folded section.
+    final events = acts.where((a) => a['period'] == 'event').toList();
     final groups = <String, List<Map<String, dynamic>>>{};
-    for (final a in acts) {
+    for (final a in acts.where((a) => a['period'] != 'event')) {
       groups.putIfAbsent(a['category_name'] as String? ?? '', () => []).add(a);
     }
     final early = data.uiMode == 'early';
@@ -76,6 +78,21 @@ class ChildTasks extends StatelessWidget {
               Padding(padding: const EdgeInsets.only(bottom: 10), child: ActivityCard(a: a, data: data)),
           if (early) const SizedBox(height: 12),
         ],
+        if (events.isNotEmpty)
+          Card(
+            margin: const EdgeInsets.only(top: 8),
+            clipBehavior: Clip.antiAlias,
+            child: ExpansionTile(
+              leading: const Icon(Icons.emoji_events, color: Brand.goldDeep),
+              title: Text('${Ar.specialMoments} (${events.length})', style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: const Text(Ar.specialMomentsHint),
+              childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              children: [
+                for (final a in events)
+                  Padding(padding: const EdgeInsets.only(bottom: 8), child: ActivityCard(a: a, data: data)),
+              ],
+            ),
+          ),
       ]),
     );
   }
@@ -113,6 +130,10 @@ class ActivityCard extends StatelessWidget {
                 StarCount(asInt(a['points']), size: 14),
                 StatusChip(st),
                 if (max > 1) Text('${asInt(a['approved'])}/$max', style: Theme.of(context).textTheme.bodySmall),
+                if (a['frequency_label'] != null)
+                  Text('• ${a['frequency_label']}', style: Theme.of(context).textTheme.bodySmall),
+                if (a['parent_assisted'] == true)
+                  const Text('• ${Ar.parentAssisted}', style: TextStyle(fontSize: 12, color: Brand.goldDeep)),
               ]),
               if (st == 'review' && a['last_review_note'] != null)
                 Padding(padding: const EdgeInsets.only(top: 4),
