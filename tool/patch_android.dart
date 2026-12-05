@@ -8,6 +8,7 @@ void main() {
   _manifest();
   _gradle();
   _rootGradle();
+  _mainActivity();
   stdout.writeln('Android project patched.');
 }
 
@@ -15,6 +16,9 @@ void _manifest() {
   final f = File('android/app/src/main/AndroidManifest.xml');
   var s = f.readAsStringSync();
   s = s.replaceAll(RegExp(r'android:label="[^"]*"'), 'android:label="نجومي"');
+  if (!s.contains('android.permission.USE_BIOMETRIC')) {
+    s = s.replaceFirst('<application', '<uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application');
+  }
   if (!s.contains('android.permission.INTERNET')) {
     s = s.replaceFirst('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application');
   }
@@ -100,5 +104,18 @@ void _rootGradle() {
         : '\n$marker\nsubprojects {\n    tasks.configureEach { if (name.startsWith("lintVital")) enabled = false }\n}\n';
     f.writeAsStringSync(s);
     return;
+  }
+}
+
+/// Biometric login (local_auth) needs a FragmentActivity.
+void _mainActivity() {
+  final dir = Directory('android/app/src/main/kotlin');
+  if (!dir.existsSync()) return;
+  for (final f in dir.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('MainActivity.kt'))) {
+    var s = f.readAsStringSync();
+    if (s.contains('FlutterFragmentActivity')) continue;
+    s = s.replaceAll('io.flutter.embedding.android.FlutterActivity', 'io.flutter.embedding.android.FlutterFragmentActivity');
+    s = s.replaceAll(': FlutterActivity()', ': FlutterFragmentActivity()');
+    f.writeAsStringSync(s);
   }
 }
