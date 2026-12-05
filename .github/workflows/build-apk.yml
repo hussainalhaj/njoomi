@@ -1,0 +1,101 @@
+name: Build NJOOMI APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # publish the APK as a GitHub Release
+  issues: write     # report build errors as an issue
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate fonts and icons
+        run: |
+          set -o pipefail
+          pip install -q fonttools brotli pillow
+          python tool/gen_assets.py 2>&1 | tee -a build.log
+
+      - name: Create Android project
+        run: |
+          set -o pipefail
+          flutter --version | tee -a build.log
+          flutter create --platforms android --org com.njoomi --project-name njoomi . 2>&1 | tee -a build.log
+          dart run tool/patch_android.dart 2>&1 | tee -a build.log
+
+      - name: Get packages
+        run: |
+          set -o pipefail
+          flutter pub get 2>&1 | tee -a build.log
+          dart run flutter_launcher_icons 2>&1 | tee -a build.log
+
+      - name: Analyze
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.log
+
+      - name: Unit and widget tests
+        run: |
+          set -o pipefail
+          flutter test 2>&1 | tee test.log
+
+      - name: Build release APK
+        run: |
+          set -o pipefail
+          flutter build apk --release --dart-define-from-file=env/production.json 2>&1 | tee apk.log
+          cp build/app/outputs/flutter-apk/app-release.apk "NJOOMI-${GITHUB_RUN_NUMBER}.apk"
+          ls -la NJOOMI-*.apk
+
+      - name: Publish APK as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${GITHUB_RUN_NUMBER}" "NJOOMI-${GITHUB_RUN_NUMBER}.apk" \
+            --title "NJOOMI build ${GITHUB_RUN_NUMBER}" \
+            --notes "نسخة تجريبية للتثبيت على أجهزة العائلة (موقّعة بمفتاح تجريبي، ليست للنشر العام). Commit ${GITHUB_SHA::7}." \
+            --latest
+
+      - name: Report failure as an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Build ${GITHUB_RUN_NUMBER} failed at commit ${GITHUB_SHA::7}."
+            for f in analyze.log test.log apk.log build.log; do
+              if [ -f "$f" ]; then
+                echo; echo "### $f"; echo '```'
+                if [ "$f" = analyze.log ]; then grep -E "error|warning" "$f" | head -n 300; else tail -n 150 "$f"; fi
+                echo '```'
+              fi
+            done
+          } > report.md
+          head -c 60000 report.md > report_trim.md
+          gh issue create --title "Build ${GITHUB_RUN_NUMBER} failed" --body-file report_trim.md
