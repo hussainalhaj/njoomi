@@ -42,10 +42,12 @@ void _gradle() {
     s = s.replaceAll(RegExp(r'applicationId = "[^"]*"'), 'applicationId = "com.njoomi.family"');
     s = s.replaceAll(RegExp(r'minSdk = [^\n]+'), 'minSdk = 23');
     if (!s.contains('keystoreProperties')) {
+      // Imports must come first in a Kotlin script; inside Gradle `java.` means the Java extension, not the package.
+      s = 'import java.io.FileInputStream\nimport java.util.Properties\n\n$s';
       s = s.replaceFirst('android {', '''
-val keystoreProperties = java.util.Properties().apply {
+val keystoreProperties = Properties().apply {
     val f = rootProject.file("key.properties")
-    if (f.exists()) load(java.io.FileInputStream(f))
+    if (f.exists()) load(FileInputStream(f))
 }
 
 android {''');
