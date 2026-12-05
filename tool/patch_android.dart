@@ -7,6 +7,7 @@ import 'dart:io';
 void main() {
   _manifest();
   _gradle();
+  _rootGradle();
   stdout.writeln('Android project patched.');
 }
 
@@ -62,6 +63,11 @@ android {''');
         }
     }
 
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     buildTypes {''');
       // Release uses the parent's own key when key.properties exists, else debug (testing only).
       s = s.replaceAll('signingConfig = signingConfigs.getByName("debug")',
@@ -77,5 +83,22 @@ android {''');
     s = s.replaceAll(RegExp(r'applicationId = "[^"]*"'), 'applicationId = "com.njoomi.family"');
     s = s.replaceAll(RegExp(r'minSdk(Version)? [^\n]+'), 'minSdkVersion 23');
     groovy.writeAsStringSync(s);
+  }
+}
+
+/// The optional "lint vital" pre-release check crashes on some plugins with the
+/// CI's Java 17 (NoSuchMethodError List.removeLast). It is not needed to build.
+void _rootGradle() {
+  const marker = '// njoomi: skip lintVital';
+  for (final name in ['android/build.gradle.kts', 'android/build.gradle']) {
+    final f = File(name);
+    if (!f.existsSync()) continue;
+    var s = f.readAsStringSync();
+    if (s.contains(marker)) return;
+    s += name.endsWith('.kts')
+        ? '\n$marker\nsubprojects {\n    tasks.configureEach {\n        if (name.startsWith("lintVital")) enabled = false\n    }\n}\n'
+        : '\n$marker\nsubprojects {\n    tasks.configureEach { if (name.startsWith("lintVital")) enabled = false }\n}\n';
+    f.writeAsStringSync(s);
+    return;
   }
 }
