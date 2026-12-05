@@ -41,9 +41,9 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
             TextButton(onPressed: () => ref.read(sessionProvider.notifier).signOut(), child: const Text(Ar.back)),
         ],
       ),
-      body: SafeArea(
+      body: MascotBackground(child: SafeArea(
         child: ListView(padding: const EdgeInsets.all(24), children: [
-          const Icon(Icons.phonelink_lock_rounded, size: 80, color: Color(0xFF126B59)),
+          Center(child: ClipOval(child: Image.asset('assets/welcome/ali_face.png', width: 110, height: 110, fit: BoxFit.cover))),
           const SizedBox(height: 16),
           if (mode == AppMode.childPairing)
             const Text('هذا الجهاز غير مرتبط بأي طفل الآن، أو أُلغي وصوله.', textAlign: TextAlign.center),
@@ -63,7 +63,7 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
           const SizedBox(height: 20),
           FilledButton(onPressed: _busy ? null : _pair, child: const Text('ربط الجهاز')),
         ]),
-      ),
+      )),
     );
   }
 }

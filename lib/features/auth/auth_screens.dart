@@ -4,10 +4,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/api.dart';
 import '../../core/session.dart';
+import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import 'device_screens.dart';
 
+/// First screen after the intro: choose to continue as a parent or as a child.
 class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
   @override
@@ -16,40 +18,82 @@ class WelcomeScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         child: Center(
-          child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Spacer(),
-            const Center(child: BrandMark(size: 110)),
-            const Spacer(),
-            if (err != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(err, textAlign: TextAlign.center)),
-            FilledButton.icon(
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text(Ar.createAccount),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RegisterScreen())),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const BrandMark(size: 80),
+                const SizedBox(height: 28),
+                Text('أهلاً بك! من أنت؟', textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 24),
+                if (err != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(err, textAlign: TextAlign.center)),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(
+                    child: _RoleCard(
+                      key: const Key('role-parent'),
+                      image: 'assets/welcome/parents.png',
+                      label: 'ولي الأمر',
+                      hint: 'تسجيل الدخول أو إنشاء حساب',
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _RoleCard(
+                      key: const Key('role-child'),
+                      image: 'assets/welcome/ali_face.png',
+                      label: 'الطفل',
+                      hint: 'أدخل رمز جهازك',
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PairDeviceScreen())),
+                    ),
+                  ),
+                ]),
+              ]),
             ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.login),
-              label: const Text(Ar.login),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
-            ),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              icon: const Icon(Icons.child_care),
-              label: const Text('${Ar.iAmChild} – ${Ar.pairDevice}'),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PairDeviceScreen())),
-            ),
-            const SizedBox(height: 8),
-          ]),
-          ),
           ),
         ),
       ),
     );
   }
+}
+
+class _RoleCard extends StatelessWidget {
+  const _RoleCard({super.key, required this.image, required this.label, required this.hint, required this.onTap});
+  final String image, label, hint;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Card(
+        elevation: 4,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28),
+            side: BorderSide(color: Brand.gold.withValues(alpha: 0.6), width: 2)),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 18, 12, 18),
+            child: Column(children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xFFFFF4D6),
+                    boxShadow: [BoxShadow(color: Brand.emerald.withValues(alpha: 0.18), blurRadius: 18, offset: const Offset(0, 8))],
+                  ),
+                  child: ClipOval(child: Image.asset(image, fit: BoxFit.cover)),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(label, textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Brand.emerald)),
+              const SizedBox(height: 4),
+              Text(hint, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+            ]),
+          ),
+        ),
+      );
 }
 
 String? _emailValidator(String? v) =>
@@ -89,7 +133,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(widget.onChildDevice ? Ar.parentMode : Ar.login)),
-        body: SafeArea(
+        body: MascotBackground(child: SafeArea(
           child: Form(
             key: _form,
             child: ListView(padding: const EdgeInsets.all(24), children: [
@@ -131,9 +175,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               const SizedBox(height: 12),
               FilledButton(onPressed: _busy ? null : _submit,
                   child: _busy ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Text(Ar.login)),
+              if (!widget.onChildDevice) ...[
+                const SizedBox(height: 18),
+                Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  const Text('ما عندك حساب بعد؟'),
+                  TextButton(
+                    key: const Key('go-register'),
+                    onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const RegisterScreen())),
+                    child: const Text('اضغط هنا للتسجيل', style: TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                ]),
+              ],
             ]),
           ),
-        ),
+        )),
       );
 }
 
@@ -178,7 +233,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text(Ar.createAccount)),
-        body: SafeArea(
+        body: MascotBackground(child: SafeArea(
           child: Form(
             key: _form,
             child: ListView(padding: const EdgeInsets.all(24), children: [
@@ -226,9 +281,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               const SizedBox(height: 12),
               FilledButton(onPressed: _busy ? null : _submit,
                   child: _busy ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Text(Ar.createAccount)),
+              const SizedBox(height: 16),
+              Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                const Text('عندك حساب؟'),
+                TextButton(
+                  onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
+                  child: const Text('تسجيل الدخول', style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ]),
             ]),
           ),
-        ),
+        )),
       );
 }
 
