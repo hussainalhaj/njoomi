@@ -1,0 +1,338 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/api.dart';
+import '../../core/session.dart';
+import '../../core/widgets.dart';
+import '../../l10n/ar.dart';
+import 'device_screens.dart';
+
+class WelcomeScreen extends ConsumerWidget {
+  const WelcomeScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final err = ref.watch(sessionProvider).error;
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(children: [
+            const Spacer(),
+            const BrandMark(size: 110),
+            const Spacer(),
+            if (err != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(err, textAlign: TextAlign.center)),
+            FilledButton.icon(
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text(Ar.createAccount),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RegisterScreen())),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.login),
+              label: const Text(Ar.login),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
+            ),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              icon: const Icon(Icons.child_care),
+              label: const Text('${Ar.iAmChild} – ${Ar.pairDevice}'),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PairDeviceScreen())),
+            ),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+String? _emailValidator(String? v) =>
+    v == null || !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim()) ? 'أدخل بريداً إلكترونياً صحيحاً' : null;
+
+class LoginScreen extends ConsumerStatefulWidget {
+  const LoginScreen({super.key, this.onChildDevice = false});
+  /// True when a parent signs in on a paired child device (admin mode).
+  final bool onChildDevice;
+  @override
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends ConsumerState<LoginScreen> {
+  final _form = GlobalKey<FormState>();
+  final _email = TextEditingController();
+  final _pass = TextEditingController();
+  bool _busy = false, _obscure = true;
+
+  Future<void> _submit() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() => _busy = true);
+    final ctl = ref.read(sessionProvider.notifier);
+    final ok = await guard(context, () async {
+      if (widget.onChildDevice) {
+        await ctl.parentSignInOnChildDevice(_email.text, _pass.text);
+      } else {
+        await ctl.signIn(_email.text, _pass.text);
+      }
+      return true;
+    });
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok == true) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(widget.onChildDevice ? Ar.parentMode : Ar.login)),
+        body: SafeArea(
+          child: Form(
+            key: _form,
+            child: ListView(padding: const EdgeInsets.all(24), children: [
+              const BrandMark(size: 72),
+              const SizedBox(height: 28),
+              TextFormField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                textDirection: TextDirection.ltr,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(labelText: Ar.email, prefixIcon: Icon(Icons.email_outlined)),
+                validator: _emailValidator,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _pass,
+                obscureText: _obscure,
+                textDirection: TextDirection.ltr,
+                autofillHints: const [AutofillHints.password],
+                decoration: InputDecoration(
+                  labelText: Ar.password,
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  suffixIcon: IconButton(
+                    tooltip: _obscure ? 'إظهار' : 'إخفاء',
+                    icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
+                ),
+                validator: (v) => (v ?? '').isEmpty ? Ar.required : null,
+                onFieldSubmitted: (_) => _submit(),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ForgotPasswordScreen())),
+                  child: const Text(Ar.forgotPassword),
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: _busy ? null : _submit,
+                  child: _busy ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Text(Ar.login)),
+            ]),
+          ),
+        ),
+      );
+}
+
+class RegisterScreen extends ConsumerStatefulWidget {
+  const RegisterScreen({super.key});
+  @override
+  ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
+}
+
+class _RegisterScreenState extends ConsumerState<RegisterScreen> {
+  final _form = GlobalKey<FormState>();
+  final _email = TextEditingController();
+  final _pass = TextEditingController();
+  final _pass2 = TextEditingController();
+  bool _busy = false, _agreed = false;
+
+  Future<void> _submit() async {
+    if (!_form.currentState!.validate()) return;
+    if (!_agreed) {
+      toast(context, 'يجب الموافقة على سياسة الخصوصية وشروط الاستخدام', error: true);
+      return;
+    }
+    setState(() => _busy = true);
+    final needsVerify = await guard(context, () => ref.read(sessionProvider.notifier).register(_email.text, _pass.text));
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (needsVerify == true) {
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('تأكيد البريد الإلكتروني'),
+          content: const Text(Ar.checkEmail),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text(Ar.done))],
+        ),
+      );
+      if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen()));
+    } else if (needsVerify == false) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text(Ar.createAccount)),
+        body: SafeArea(
+          child: Form(
+            key: _form,
+            child: ListView(padding: const EdgeInsets.all(24), children: [
+              Text('حساب ولي الأمر', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              const Text('لا يحتاج الأطفال إلى بريد إلكتروني. ستربط أجهزتهم لاحقاً برمز.'),
+              const SizedBox(height: 20),
+              TextFormField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(labelText: Ar.email, prefixIcon: Icon(Icons.email_outlined)),
+                validator: _emailValidator,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _pass,
+                obscureText: true,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(labelText: Ar.password, helperText: '8 أحرف على الأقل، وتتضمن رقماً',
+                    prefixIcon: Icon(Icons.lock_outline)),
+                validator: (v) => (v ?? '').length < 8 || !RegExp(r'\d').hasMatch(v!) ? Ar.errors['weak_password'] : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _pass2,
+                obscureText: true,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور', prefixIcon: Icon(Icons.lock_outline)),
+                validator: (v) => v != _pass.text ? 'كلمتا المرور غير متطابقتين' : null,
+              ),
+              const SizedBox(height: 10),
+              CheckboxListTile(
+                value: _agreed,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                onChanged: (v) => setState(() => _agreed = v ?? false),
+                title: const Text('أوافق على سياسة الخصوصية وشروط الاستخدام، وأنا ولي الأمر المسؤول عن حسابات أطفالي.'),
+              ),
+              TextButton(
+                onPressed: () => showModalBottomSheet<void>(context: context, isScrollControlled: true,
+                    builder: (_) => const PolicySheet()),
+                child: const Text('قراءة سياسة الخصوصية وشروط الاستخدام'),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: _busy ? null : _submit,
+                  child: _busy ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Text(Ar.createAccount)),
+            ]),
+          ),
+        ),
+      );
+}
+
+class ForgotPasswordScreen extends ConsumerStatefulWidget {
+  const ForgotPasswordScreen({super.key});
+  @override
+  ConsumerState<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+}
+
+class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
+  final _email = TextEditingController();
+  final _form = GlobalKey<FormState>();
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text(Ar.forgotPassword)),
+        body: Form(
+          key: _form,
+          child: ListView(padding: const EdgeInsets.all(24), children: [
+            const Text('أدخل بريدك الإلكتروني وسنرسل لك رابطاً لإعادة تعيين كلمة المرور.'),
+            const SizedBox(height: 16),
+            TextFormField(controller: _email, textDirection: TextDirection.ltr, keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: Ar.email), validator: _emailValidator),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      if (!_form.currentState!.validate()) return;
+                      setState(() => _busy = true);
+                      final ok = await guard(context, () async {
+                        await ref.read(sessionProvider.notifier).resetPassword(_email.text);
+                        return true;
+                      });
+                      if (!mounted) return;
+                      setState(() => _busy = false);
+                      if (ok == true) {
+                        toast(context, Ar.resetSent);
+                        Navigator.pop(context);
+                      }
+                    },
+              child: const Text('إرسال الرابط'),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// Shown when the user opens a password-recovery link.
+class NewPasswordScreen extends StatefulWidget {
+  const NewPasswordScreen({super.key});
+  @override
+  State<NewPasswordScreen> createState() => _NewPasswordScreenState();
+}
+
+class _NewPasswordScreenState extends State<NewPasswordScreen> {
+  final _p = TextEditingController();
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('كلمة مرور جديدة')),
+        body: ListView(padding: const EdgeInsets.all(24), children: [
+          TextField(controller: _p, obscureText: true, textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(labelText: Ar.password)),
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: () async {
+              if (_p.text.length < 8) {
+                toast(context, Ar.errors['weak_password']!, error: true);
+                return;
+              }
+              final ok = await guard(context, () async {
+                try {
+                  await Supabase.instance.client.auth.updateUser(UserAttributes(password: _p.text));
+                } catch (e) {
+                  throw mapError(e);
+                }
+                return true;
+              }, success: 'تم تغيير كلمة المرور');
+              if (ok == true && context.mounted) Navigator.pop(context);
+            },
+            child: const Text(Ar.save),
+          ),
+        ]),
+      );
+}
+
+class PolicySheet extends StatelessWidget {
+  const PolicySheet({super.key});
+  @override
+  Widget build(BuildContext context) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.85,
+        builder: (c, sc) => ListView(controller: sc, padding: const EdgeInsets.all(24), children: const [
+          Text('سياسة الخصوصية (مسودة)', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          SizedBox(height: 12),
+          Text(
+              '• نجمع فقط ما يلزم لتشغيل التطبيق: بريد ولي الأمر، أسماء الأطفال وأعمارهم الاختيارية، الأنشطة والنجوم والمكافآت، وصور اختيارية.\n'
+              '• لا إعلانات، ولا تتبع سلوكي من أطراف ثالثة، ولا تتبع للموقع، ولا ملفات عامة للأطفال، ولا مراسلة بين الأطفال.\n'
+              '• بيانات كل عائلة معزولة تماماً عن العائلات الأخرى، والصور محفوظة في تخزين خاص.\n'
+              '• يمكن لولي الأمر تصدير بيانات العائلة أو حذفها نهائياً في أي وقت من الإعدادات.\n'
+              '• النجوم وحدات تشجيعية بلا قيمة مالية.'),
+          SizedBox(height: 20),
+          Text('شروط الاستخدام (مسودة)', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          SizedBox(height: 12),
+          Text(
+              '• يُنشئ ولي الأمر حسابات الأطفال ويتحمل مسؤوليتها.\n'
+              '• لا يجوز ربط الاحتياجات الأساسية للطفل بالنجوم.\n'
+              '• هذه نصوص أولية تحتاج إلى مراجعة قانونية قبل النشر العام.'),
+        ]),
+      );
+}
