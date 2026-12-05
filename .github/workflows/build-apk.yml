@@ -1,4 +1,4 @@
-name: Build NJOOMI APK
+name: Build NJOOMI APK and web app
 
 on:
   push:
@@ -8,6 +8,8 @@ on:
 permissions:
   contents: write   # publish the APK as a GitHub Release
   issues: write     # report build errors as an issue
+  pages: write      # publish the web app (iPads) on GitHub Pages
+  id-token: write
 
 concurrency:
   group: build-apk
@@ -87,15 +89,66 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set +e +o pipefail
           {
             echo "Build ${GITHUB_RUN_NUMBER} failed at commit ${GITHUB_SHA::7}."
             for f in analyze.log test.log apk.log build.log; do
               if [ -f "$f" ]; then
                 echo; echo "### $f"; echo '```'
-                if [ "$f" = analyze.log ]; then grep -E "error|warning" "$f" | head -n 300; else tail -n 150 "$f"; fi
+                if [ "$f" = analyze.log ]; then { grep -E "error|warning" "$f" || echo "(no analyzer problems)"; } | head -n 300; else tail -n 150 "$f"; fi
                 echo '```'
               fi
             done
           } > report.md
           head -c 60000 report.md > report_trim.md
           gh issue create --title "Build ${GITHUB_RUN_NUMBER} failed" --body-file report_trim.md
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build web app
+        run: |
+          set -o pipefail
+          pip install -q fonttools brotli pillow
+          python tool/gen_assets.py 2>&1 | tee web.log
+          flutter create --platforms web --org com.njoomi --project-name njoomi . 2>&1 | tee -a web.log
+          dart run tool/patch_web.dart 2>&1 | tee -a web.log
+          flutter pub get 2>&1 | tee -a web.log
+          dart run flutter_launcher_icons 2>&1 | tee -a web.log
+          dart run tool/patch_web.dart 2>&1 | tee -a web.log
+          flutter build web --release --base-href /njoomi/ --dart-define-from-file=env/production.json 2>&1 | tee -a web.log
+          touch build/web/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: Report failure as an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e +o pipefail
+          { echo "Web build ${GITHUB_RUN_NUMBER} failed at commit ${GITHUB_SHA::7}."; echo; echo '```'; tail -n 150 web.log; echo '```'; } > report.md
+          gh issue create --title "Web build ${GITHUB_RUN_NUMBER} failed" --body-file report.md
