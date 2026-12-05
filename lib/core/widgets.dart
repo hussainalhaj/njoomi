@@ -39,6 +39,17 @@ const activityIcons = <String, IconData>{
   'toy': Icons.smart_toy,
   'trip': Icons.park,
   'crown': Icons.workspace_premium,
+  'cash': Icons.payments,
+  'savings': Icons.savings,
+  'burger': Icons.lunch_dining,
+  'shopping': Icons.shopping_bag,
+  'cafe': Icons.local_cafe,
+  'bowling': Icons.sports,
+  'package': Icons.inventory_2,
+  'art': Icons.palette,
+  'car': Icons.directions_car,
+  'flight': Icons.flight,
+  'pool': Icons.pool,
   // achievements
   'sun': Icons.wb_sunny,
   'trophy': Icons.emoji_events,
@@ -204,7 +215,7 @@ void toast(BuildContext context, String msg, {bool error = false}) {
     ));
 }
 
-/// Runs an async action; shows the Arabic error on failure.
+/// Runs an async action with a busy guard; shows the Arabic error on failure.
 Future<T?> guard<T>(BuildContext context, Future<T> Function() action, {String? success}) async {
   try {
     final r = await action();

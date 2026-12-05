@@ -37,3 +37,9 @@ String redemptionStatus(String s) => switch (s) {
       'refunded' => Ar.rdRefunded,
       _ => s,
     };
+
+/// A riyal amount for an input field: "25" rather than "25.0", up to two decimals otherwise.
+String fmtQar(Object? v) {
+  final n = v is num ? v : num.tryParse('$v') ?? 0;
+  return n == n.roundToDouble() ? n.round().toString() : n.toStringAsFixed(2);
+}
