@@ -1,0 +1,214 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../core/api.dart';
+import '../../core/format.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
+import '../../l10n/ar.dart';
+import 'parent_shell.dart';
+
+class ReportsScreen extends ConsumerStatefulWidget {
+  const ReportsScreen({super.key});
+  @override
+  ConsumerState<ReportsScreen> createState() => _ReportsScreenState();
+}
+
+class _ReportsScreenState extends ConsumerState<ReportsScreen> {
+  int range = 7;
+  String? child;
+  final _key = GlobalKey<LoaderState<Map<String, dynamic>>>();
+
+  (String, String) _dates() {
+    final to = DateTime.parse(ref.read(familyProvider).today);
+    final from = range == 0 ? DateTime(to.year, to.month, 1) : to.subtract(Duration(days: range - 1));
+    return (isoDate(from), isoDate(to));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fam = ref.watch(familyProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text(Ar.navReports), actions: [
+        IconButton(tooltip: Ar.exportCsv, icon: const Icon(Icons.file_download_outlined), onPressed: _exportCsv),
+      ]),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+          child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            for (final (v, l) in [(1, Ar.today), (7, 'أسبوع'), (30, '30 يوماً'), (0, 'هذا الشهر')])
+              ChoiceChip(label: Text(l), selected: range == v, onSelected: (_) {
+                setState(() => range = v);
+                _key.currentState?.reload();
+              }),
+            DropdownButton<String?>(
+              value: child,
+              hint: const Text('كل الأبناء'),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('كل الأبناء')),
+                for (final c in fam.children) DropdownMenuItem<String?>(value: c['id'] as String, child: Text(c['name'] as String)),
+              ],
+              onChanged: (v) {
+                setState(() => child = v);
+                _key.currentState?.reload();
+              },
+            ),
+          ]),
+        ),
+        Expanded(
+          child: Loader<Map<String, dynamic>>(
+            key: _key,
+            load: () {
+              final (f, t) = _dates();
+              return Api.instance.rpc<Map<String, dynamic>>('family_report', {'p_from': f, 'p_to': t, 'p_child': child});
+            },
+            builder: (context, r, reload) => _body(context, fam, r),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  List<Map<String, dynamic>> _list(dynamic v) =>
+      List<Map<String, dynamic>>.from(((v ?? []) as List).map((e) => Map<String, dynamic>.from(e as Map)));
+
+  Widget _body(BuildContext context, FamilyData fam, Map<String, dynamic> r) {
+    final byChild = _list(r['by_child']);
+    final daily = _list(r['daily']);
+    final cats = _list(r['by_category']);
+    final top = _list(r['top_activities']);
+    final reds = _list(r['redemptions']);
+    final maxDaily = daily.fold<int>(1, (m, d) => asInt(d['points']) > m ? asInt(d['points']) : m);
+    final maxCat = cats.fold<int>(1, (m, d) => asInt(d['points']) > m ? asInt(d['points']) : m);
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      for (final c in byChild)
+        Card(
+          margin: const EdgeInsets.only(bottom: 10),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c['name'] as String, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Builder(builder: (_) {
+                final sched = asInt(c['scheduled']);
+                final pct = sched == 0 ? null : (asInt(c['completed_scheduled']) / sched * 100).clamp(0, 100).round();
+                return Wrap(spacing: 16, runSpacing: 6, children: [
+                  _kv('مكتسبة', fmtNum(c['earned'])),
+                  _kv('مستبدلة', fmtNum(c['redeemed'])),
+                  _kv('معتمدة', '${c['approved']}'),
+                  _kv('معلقة', '${c['pending']}'),
+                  _kv('معذور / غير مطلوب', '${c['excused']}'),
+                  _kv('نسبة الإنجاز', pct == null ? '—' : '$pct%'),
+                ]);
+              }),
+            ]),
+          ),
+        ),
+      const Text('تُحسب نسبة الإنجاز من الأنشطة اليومية المجدولة فقط، ولا تدخل فيها الأيام المعذورة أو الموقوفة أو الإجازات.',
+          style: TextStyle(fontSize: 12)),
+      if (daily.length > 1) ...[
+        const SectionTitle('النجوم المكتسبة يومياً'),
+        Semantics(
+          label: 'رسم بياني للنجوم اليومية',
+          child: SizedBox(
+            height: 160,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              for (final d in daily)
+                Expanded(
+                  child: Tooltip(
+                    message: '${d['day']}: ${fmtStars(d['points'])}',
+                    child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                      Container(
+                        height: 130 * asInt(d['points']) / maxDaily,
+                        margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                        decoration: BoxDecoration(color: Brand.emerald, borderRadius: BorderRadius.circular(4)),
+                      ),
+                      if (daily.length <= 10)
+                        Text('${DateTime.parse(d['day'] as String).day}', style: const TextStyle(fontSize: 11)),
+                    ]),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      ],
+      if (cats.isNotEmpty) ...[
+        const SectionTitle('النجوم حسب الفئة'),
+        for (final c in cats)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(children: [
+              SizedBox(width: 120, child: Text(c['name'] as String)),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(value: asInt(c['points']) / maxCat, minHeight: 14,
+                      color: Brand.goldDeep, backgroundColor: Brand.gold.withValues(alpha: 0.2)),
+                ),
+              ),
+              SizedBox(width: 60, child: Text(fmtNum(c['points']), textAlign: TextAlign.end)),
+            ]),
+          ),
+      ],
+      if (top.isNotEmpty) ...[
+        const SectionTitle('أكثر الأنشطة إنجازاً'),
+        for (final t in top)
+          ListTile(dense: true, leading: Icon(iconFor(t['icon'] as String?)), title: Text(t['name'] as String), trailing: Text('${t['approved']}')),
+      ],
+      if (reds.isNotEmpty) ...[
+        const SectionTitle('سجل المكافآت'),
+        for (final x in reds)
+          ListTile(
+            dense: true,
+            title: Text('${fam.childName(x['child_id'] as String?)} – ${x['reward_name']}'),
+            subtitle: Text('${redemptionStatus(x['status'] as String)} • ${timeLabel(x['requested_at'])}'),
+            trailing: Text(fmtNum(x['cost'])),
+          ),
+      ],
+    ]);
+  }
+
+  Widget _kv(String k, String v) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(v, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        Text(k, style: const TextStyle(fontSize: 12)),
+      ]);
+
+  /// UTF-8 CSV (with BOM so Excel shows Arabic correctly) of ledger + completions.
+  Future<void> _exportCsv() async {
+    final fam = ref.read(familyProvider);
+    final (f, t) = _dates();
+    await guard(context, () async {
+      final api = Api.instance;
+      final tx = await api.select('points_transactions', order: 'created_at', ascending: true, limit: 5000);
+      final subs = await api.select('activity_submissions', columns: 'child_id,local_date,status,points_snapshot,activities(name)',
+          order: 'local_date', ascending: true, limit: 5000);
+      String esc(Object? v) => '"${(v ?? '').toString().replaceAll('"', '""')}"';
+      final b = StringBuffer('﻿');
+      b.writeln(['القسم', 'التاريخ', 'الطفل', 'النوع / الحالة', 'الوصف', 'النجوم'].map(esc).join(','));
+      for (final x in tx) {
+        final d = (x['local_date'] ?? (x['created_at'] as String).substring(0, 10)) as String;
+        if (d.compareTo(f) < 0 || d.compareTo(t) > 0) continue;
+        if (child != null && x['child_id'] != child) continue;
+        b.writeln([ 'سجل النجوم', d, fam.childName(x['child_id'] as String?), Ar.txTypes[x['type']] ?? x['type'], x['description'], x['amount']]
+            .map(esc).join(','));
+      }
+      for (final s in subs) {
+        final d = s['local_date'] as String;
+        if (d.compareTo(f) < 0 || d.compareTo(t) > 0) continue;
+        if (child != null && s['child_id'] != child) continue;
+        b.writeln(['الأنشطة', d, fam.childName(s['child_id'] as String?), s['status'], (s['activities'] as Map?)?['name'], s['points_snapshot']]
+            .map(esc).join(','));
+      }
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/njoomi-report-$f-$t.csv');
+      await file.writeAsBytes(utf8.encode(b.toString()));
+      await Share.shareXFiles([XFile(file.path, mimeType: 'text/csv')], subject: 'تقرير نجومي');
+      return true;
+    });
+  }
+}

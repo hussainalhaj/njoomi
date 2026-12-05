@@ -1,0 +1,298 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../core/api.dart';
+import '../../core/format.dart';
+import '../../core/media.dart';
+import '../../core/session.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
+import '../../l10n/ar.dart';
+import '../auth/auth_screens.dart' show PolicySheet;
+import 'parent_children.dart' show DevicesScreen;
+import 'parent_shell.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final _key = GlobalKey<LoaderState<_SettingsData>>();
+  final api = Api.instance;
+
+  Future<_SettingsData> _load() async {
+    final fid = ref.read(familyProvider).familyId;
+    final s = (await api.select('family_settings', eq: {'family_id': fid})).first;
+    final f = (await api.select('families', eq: {'id': fid})).first;
+    final members = await api.select('family_members', eq: {'family_id': fid});
+    final holidays = await api.select('holidays', order: 'start_date');
+    return _SettingsData(s, f, members, holidays);
+  }
+
+  Future<void> _patch(Map<String, dynamic> p) async {
+    await guard(context, () => api.rpc('update_family_settings', {'p_patch': p}));
+    _key.currentState?.reload();
+  }
+
+  Future<int?> _askNumber(String title, int current) async {
+    final v = await promptText(context, title, label: title, initial: '$current', keyboard: TextInputType.number);
+    return v == null ? null : int.tryParse(v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = ref.watch(uiPrefsProvider);
+    final fam = ref.watch(familyProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text(Ar.navSettings)),
+      body: Loader<_SettingsData>(
+        key: _key,
+        load: _load,
+        builder: (context, d, reload) {
+          final s = d.settings;
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            const SectionTitle('العائلة'),
+            Card(child: Column(children: [
+              ListTile(
+                leading: const Icon(Icons.family_restroom),
+                title: const Text(Ar.familyName),
+                subtitle: Text(d.family['name'] as String),
+                onTap: () async {
+                  final v = await promptText(context, Ar.familyName, label: Ar.familyName, initial: d.family['name'] as String);
+                  if (v == null || !context.mounted) return;
+                  await guard(context, () => api.rpc('update_family', {'p_patch': {'name': v}}));
+                  fam.refresh();
+                  reload();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.schedule),
+                title: const Text(Ar.timeZone),
+                subtitle: Text(d.family['time_zone'] as String, textDirection: TextDirection.ltr),
+                onTap: () async {
+                  final v = await promptText(context, Ar.timeZone, label: 'مثال: Asia/Qatar', initial: d.family['time_zone'] as String);
+                  if (v == null || !context.mounted) return;
+                  await guard(context, () => api.rpc('update_family', {'p_patch': {'time_zone': v}}), success: 'تم الحفظ');
+                  reload();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.phonelink_lock),
+                title: const Text(Ar.devices),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DevicesScreen())),
+              ),
+            ])),
+            const SectionTitle('قواعد النجوم'),
+            Card(child: Column(children: [
+              SwitchListTile(
+                value: s['five_prayer_bonus_enabled'] as bool,
+                onChanged: (v) => _patch({'five_prayer_bonus_enabled': v}),
+                title: const Text(Ar.fivePrayerBonus),
+                subtitle: Text(fmtStars(s['five_prayer_bonus_points'])),
+              ),
+              ListTile(
+                title: const Text('قيمة مكافأة الصلوات الخمس'),
+                trailing: Text(fmtNum(s['five_prayer_bonus_points'])),
+                onTap: () async {
+                  final n = await _askNumber('قيمة مكافأة الصلوات الخمس', asInt(s['five_prayer_bonus_points']));
+                  if (n != null) _patch({'five_prayer_bonus_points': n});
+                },
+              ),
+              ListTile(
+                title: const Text(Ar.mosqueMax),
+                trailing: Text('${s['mosque_max_per_day']}'),
+                onTap: () async {
+                  final n = await _askNumber(Ar.mosqueMax, asInt(s['mosque_max_per_day']));
+                  if (n != null) _patch({'mosque_max_per_day': n.clamp(0, 5)});
+                },
+              ),
+              ListTile(
+                title: const Text(Ar.correctionWindow),
+                trailing: Text('${s['correction_window_days']}'),
+                onTap: () async {
+                  final n = await _askNumber(Ar.correctionWindow, asInt(s['correction_window_days']));
+                  if (n != null) _patch({'correction_window_days': n.clamp(0, 60)});
+                },
+              ),
+              SwitchListTile(
+                value: s['achievements_enabled'] as bool,
+                onChanged: (v) => _patch({'achievements_enabled': v}),
+                title: const Text(Ar.achievementsOn),
+              ),
+            ])),
+            const SectionTitle(Ar.schoolDays),
+            Wrap(spacing: 6, children: [
+              for (var i = 0; i < 7; i++)
+                FilterChip(
+                  label: Text(Ar.weekdays[i]),
+                  selected: List<int>.from(s['school_days'] as List).contains(i),
+                  onSelected: (v) {
+                    final days = List<int>.from(s['school_days'] as List);
+                    v ? days.add(i) : days.remove(i);
+                    _patch({'school_days': days});
+                  },
+                ),
+            ]),
+            SectionTitle(Ar.holidays, trailing: TextButton.icon(icon: const Icon(Icons.add), label: const Text('إضافة'), onPressed: _addHoliday)),
+            if (d.holidays.isEmpty) const Text('أنشطة «أيام الدراسة فقط» تتوقف تلقائياً خلال الإجازات.'),
+            for (final h in d.holidays)
+              ListTile(
+                leading: const Icon(Icons.beach_access),
+                title: Text(h['name'] as String),
+                subtitle: Text('${h['start_date']} → ${h['end_date']}', textDirection: TextDirection.ltr),
+                trailing: IconButton(tooltip: Ar.delete, icon: const Icon(Icons.delete_outline), onPressed: () async {
+                  await guard(context, () => api.rpc('delete_holiday', {'p_id': h['id']}));
+                  reload();
+                }),
+              ),
+            const SectionTitle(Ar.notificationsTitle),
+            Card(child: Column(children: [
+              SwitchListTile(value: s['reminders_enabled'] as bool, onChanged: (v) => _patch({'reminders_enabled': v}),
+                  title: const Text('تذكيرات يومية')),
+              SwitchListTile(value: s['weekly_summary'] as bool, onChanged: (v) => _patch({'weekly_summary': v}),
+                  title: const Text('ملخص أسبوعي لولي الأمر')),
+              const ListTile(
+                leading: Icon(Icons.lock_outline),
+                title: Text('لا تظهر تفاصيل الأطفال في إشعارات شاشة القفل.'),
+              ),
+            ])),
+            const SectionTitle(Ar.guardians),
+            Card(child: Column(children: [
+              for (final m in d.members)
+                ListTile(
+                  leading: Icon(m['role'] == 'owner' ? Icons.verified_user : Icons.person_outline),
+                  title: Text((m['display_name'] ?? 'ولي أمر') as String),
+                  subtitle: Text(m['role'] == 'owner' ? 'المالك' : 'ولي أمر مدعو'),
+                  trailing: fam.isOwner && m['role'] != 'owner'
+                      ? IconButton(tooltip: 'إزالة', icon: const Icon(Icons.person_remove_outlined), onPressed: () async {
+                          if (!await confirmDialog(context, 'إزالة ولي الأمر', 'سيفقد هذا الحساب الوصول إلى العائلة.', destructive: true)) return;
+                          if (!context.mounted) return;
+                          await guard(context, () => api.rpc('remove_guardian', {'p_user': m['user_id']}));
+                          reload();
+                        })
+                      : null,
+                ),
+              if (fam.isOwner)
+                ListTile(
+                  leading: const Icon(Icons.group_add_outlined),
+                  title: const Text(Ar.inviteGuardian),
+                  onTap: () async {
+                    final code = await guard(context, () => api.rpc<String>('create_guardian_invite'));
+                    if (code == null || !context.mounted) return;
+                    await showDialog<void>(context: context, builder: (c) => AlertDialog(
+                      title: const Text(Ar.inviteCode),
+                      content: Column(mainAxisSize: MainAxisSize.min, children: [
+                        SelectableText(code, textDirection: TextDirection.ltr,
+                            style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 4)),
+                        const SizedBox(height: 8),
+                        const Text('صالح لمرة واحدة لمدة 72 ساعة. يُنشئ ولي الأمر الآخر حسابه ثم يختار «لدي رمز دعوة».'),
+                      ]),
+                      actions: [
+                        TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: code)), child: const Text('نسخ')),
+                        FilledButton(onPressed: () => Navigator.pop(c), child: const Text(Ar.done)),
+                      ],
+                    ));
+                  },
+                ),
+              ListTile(
+                leading: const Icon(Icons.share_outlined),
+                title: const Text('شارك التطبيق مع عائلة أخرى'),
+                subtitle: const Text('رابط عام لا يحتوي على أي بيانات من عائلتك'),
+                onTap: () => Share.share('جرّب تطبيق نجومي – كل إنجاز يستاهل نجمة ⭐'),
+              ),
+            ])),
+            const SectionTitle(Ar.theme),
+            Card(child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: SegmentedButton<ThemeMode>(
+                  segments: const [
+                    ButtonSegment(value: ThemeMode.system, label: Text('تلقائي')),
+                    ButtonSegment(value: ThemeMode.light, label: Text('فاتح')),
+                    ButtonSegment(value: ThemeMode.dark, label: Text('داكن')),
+                  ],
+                  selected: {prefs.themeMode},
+                  onSelectionChanged: (v) => ref.read(uiPrefsProvider.notifier).setTheme(v.first),
+                ),
+              ),
+              SwitchListTile(value: prefs.reduceMotion, onChanged: (v) => ref.read(uiPrefsProvider.notifier).setReduceMotion(v),
+                  title: const Text(Ar.reduceMotion)),
+            ])),
+            const SectionTitle(Ar.privacy),
+            Card(child: Column(children: [
+              ListTile(leading: const Icon(Icons.policy_outlined), title: const Text('سياسة الخصوصية وشروط الاستخدام'),
+                  onTap: () => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => const PolicySheet())),
+              ListTile(leading: const Icon(Icons.download_outlined), title: const Text(Ar.exportData), subtitle: const Text('ملف JSON'),
+                  onTap: _export),
+              if (fam.isOwner)
+                ListTile(
+                  leading: const Icon(Icons.delete_forever, color: Brand.danger),
+                  title: const Text(Ar.deleteFamily, style: TextStyle(color: Brand.danger)),
+                  onTap: () => _deleteFamily(d.family['name'] as String),
+                ),
+            ])),
+            const SizedBox(height: 16),
+            Text(Ar.pointsNoValue, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 4),
+            Text('${Ar.appName} • ${Ar.appNameEn} 1.0.0', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+          ]);
+        },
+      ),
+    );
+  }
+
+  Future<void> _addHoliday() async {
+    final range = await showDateRangePicker(context: context, firstDate: DateTime.now().subtract(const Duration(days: 30)),
+        lastDate: DateTime.now().add(const Duration(days: 400)));
+    if (range == null || !mounted) return;
+    final name = await promptText(context, 'اسم الإجازة', label: 'مثال: إجازة منتصف العام');
+    if (name == null || !mounted) return;
+    await guard(context, () => api.rpc('add_holiday', {'p_name': name, 'p_start': isoDate(range.start), 'p_end': isoDate(range.end)}));
+    _key.currentState?.reload();
+  }
+
+  Future<void> _export() async {
+    await guard(context, () async {
+      final data = await api.rpc('export_family_data');
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}/njoomi-family-export-${isoDate(DateTime.now())}.json');
+      await f.writeAsString(const JsonEncoder.withIndent('  ').convert(data));
+      await Share.shareXFiles([XFile(f.path, mimeType: 'application/json')], subject: 'بيانات عائلة نجومي');
+      return true;
+    });
+  }
+
+  Future<void> _deleteFamily(String familyName) async {
+    final typed = await promptText(context, Ar.deleteFamily,
+        label: 'سيتم حذف كل البيانات والصور نهائياً ولا يمكن التراجع. اكتب اسم العائلة «$familyName» للتأكيد');
+    if (typed == null || !mounted) return;
+    if (typed.trim() != familyName) {
+      toast(context, Ar.errors['CONFIRMATION_MISMATCH']!, error: true);
+      return;
+    }
+    final fid = ref.read(familyProvider).familyId;
+    final ok = await guard(context, () async {
+      await Media.purgeFamily(fid);
+      await api.rpc('delete_family', {'p_confirm_name': typed.trim()});
+      return true;
+    });
+    if (ok == true && mounted) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      ref.read(sessionProvider.notifier).bootstrap();
+    }
+  }
+}
+
+class _SettingsData {
+  _SettingsData(this.settings, this.family, this.members, this.holidays);
+  final Map<String, dynamic> settings, family;
+  final List<Map<String, dynamic>> members, holidays;
+}
