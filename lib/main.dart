@@ -15,6 +15,7 @@ import 'features/auth/device_screens.dart';
 import 'features/child/child_shell.dart';
 import 'features/parent/parent_shell.dart';
 import 'features/parent/setup_wizard.dart';
+import 'features/welcome/welcome_screen.dart';
 import 'l10n/ar.dart';
 
 Future<void> main() async {
@@ -50,9 +51,26 @@ class NjoomiApp extends ConsumerWidget {
       darkTheme: buildTheme(Brightness.dark),
       themeMode: prefs.themeMode,
       builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
-      home: const RootGate(),
+      home: const StartScreen(),
     );
   }
+}
+
+/// The welcome picture on top while the session loads underneath; skip reveals the app.
+class StartScreen extends StatefulWidget {
+  const StartScreen({super.key});
+  @override
+  State<StartScreen> createState() => _StartScreenState();
+}
+
+class _StartScreenState extends State<StartScreen> {
+  bool welcomed = false;
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        const RootGate(),
+        if (!welcomed) Positioned.fill(child: WelcomeScreen(onDone: () => setState(() => welcomed = true))),
+      ]);
 }
 
 /// Decides which part of the app to show from the session state.
