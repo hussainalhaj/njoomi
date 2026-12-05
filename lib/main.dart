@@ -246,6 +246,7 @@ class RootGate extends ConsumerStatefulWidget {
 
 class _RootGateState extends ConsumerState<RootGate> {
   StreamSubscription<AuthState>? _sub;
+  bool _askedInvitePassword = false;
 
   @override
   void initState() {
@@ -259,6 +260,17 @@ class _RootGateState extends ConsumerState<RootGate> {
         }
         if (s.event == AuthChangeEvent.passwordRecovery && mounted) {
           Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NewPasswordScreen()));
+        }
+        // Opened an email invitation: ask once for a password, then continue into the family.
+        if ((s.event == AuthChangeEvent.initialSession || s.event == AuthChangeEvent.signedIn) && mounted &&
+            !_askedInvitePassword && ref.read(sessionProvider.notifier).needsInvitePassword) {
+          _askedInvitePassword = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) async {
+            if (!mounted) return;
+            await ref.read(sessionProvider.notifier).bootstrap();
+            if (!mounted) return;
+            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NewPasswordScreen(invited: true)));
+          });
         }
       });
     }
