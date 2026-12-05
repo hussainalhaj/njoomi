@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:njoomi/core/theme.dart';
 import 'package:njoomi/core/widgets.dart';
+import 'package:njoomi/features/welcome/welcome_screen.dart';
 import 'package:njoomi/l10n/ar.dart';
 
 Widget host(Widget child) => MaterialApp(
@@ -27,5 +28,19 @@ void main() {
   testWidgets('star count has an accessible label', (t) async {
     await t.pumpWidget(host(const StarCount(1250)));
     expect(find.bySemanticsLabel('1,250 ${Ar.star}'), findsOneWidget);
+  });
+
+  testWidgets('welcome skip button appears only after three seconds', (t) async {
+    var done = false;
+    await t.pumpWidget(host(WelcomeScreen(onDone: () => done = true)));
+    final skip = find.byKey(const Key('welcome-skip'));
+    expect(t.widget<AnimatedOpacity>(find.ancestor(of: skip, matching: find.byType(AnimatedOpacity))).opacity, 0);
+    await t.tap(skip, warnIfMissed: false);
+    expect(done, isFalse);
+    await t.pump(const Duration(seconds: 3));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(t.widget<AnimatedOpacity>(find.ancestor(of: skip, matching: find.byType(AnimatedOpacity))).opacity, 1);
+    await t.tap(skip);
+    expect(done, isTrue);
   });
 }
