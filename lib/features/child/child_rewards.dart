@@ -169,14 +169,26 @@ class _ChildRewardsState extends State<ChildRewards> {
               ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 260, mainAxisSpacing: 14, crossAxisSpacing: 14, childAspectRatio: 0.72),
-                  delegate: SliverChildBuilderDelegate(
-                    (c, i) => _RewardCard(reward: g.value[i], available: available, data: data, onChanged: reload),
-                    childCount: g.value.length,
-                  ),
-                ),
+                // One reward per row on phones; two per row on tablets (iPad). Row height follows the text size.
+                sliver: MediaQuery.sizeOf(context).width < 700
+                    ? SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (c, i) => Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _RewardCard(reward: g.value[i], available: available, data: data, onChanged: reload),
+                          ),
+                          childCount: g.value.length,
+                        ),
+                      )
+                    : SliverGrid(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12,
+                            mainAxisExtent: 60 + MediaQuery.textScalerOf(context).scale(110)),
+                        delegate: SliverChildBuilderDelegate(
+                          (c, i) => _RewardCard(reward: g.value[i], available: available, data: data, onChanged: reload),
+                          childCount: g.value.length,
+                        ),
+                      ),
               ),
             ],
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
@@ -248,38 +260,53 @@ class _RewardCard extends StatelessWidget {
     final out = reward['inventory'] != null && asInt(reward['inventory']) <= 0;
     final progress = cost == 0 ? 1.0 : (available / cost).clamp(0.0, 1.0);
     return Card(
+      margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => Navigator.push(context, MaterialPageRoute(
             builder: (_) => RewardDetail(reward: reward, data: data, onChanged: onChanged))),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Hero(tag: 'reward-${reward['id']}', child: RewardImage(reward: reward, height: 130)),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: Text(reward['name'] as String, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-          ),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: StarCount(cost, size: 16)),
-          const Spacer(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: out
-                ? const Text(Ar.outOfStock, style: TextStyle(color: Brand.danger, fontWeight: FontWeight.w700))
-                : short > 0
-                    ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        ClipRRect(borderRadius: BorderRadius.circular(6),
-                            child: LinearProgressIndicator(value: progress, minHeight: 8,
-                                backgroundColor: Brand.gold.withValues(alpha: 0.25))),
-                        const SizedBox(height: 4),
-                        Text(Ar.needMore(short), style: Theme.of(context).textTheme.bodySmall),
-                      ])
-                    : FilledButton(
-                        style: FilledButton.styleFrom(minimumSize: const Size(40, 44)),
-                        onPressed: () => redeem(context, reward, data, onChanged),
-                        child: const Text(Ar.redeem),
-                      ),
-          ),
-        ]),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                width: 100,
+                height: 100,
+                child: Hero(tag: 'reward-${reward['id']}', child: RewardImage(reward: reward, height: 100, radius: 0)),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(reward['name'] as String, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                StarCount(cost, size: 16),
+                const SizedBox(height: 8),
+                if (out)
+                  const Text(Ar.outOfStock, style: TextStyle(color: Brand.danger, fontWeight: FontWeight.w700))
+                else if (short > 0) ...[
+                  ClipRRect(borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(value: progress, minHeight: 8,
+                          backgroundColor: Brand.gold.withValues(alpha: 0.25))),
+                  const SizedBox(height: 4),
+                  Text(Ar.needMore(short), maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall),
+                ] else
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                      onPressed: () => redeem(context, reward, data, onChanged),
+                      icon: const Icon(Icons.redeem, size: 20),
+                      label: const Text(Ar.redeem, maxLines: 1),
+                    ),
+                  ),
+              ]),
+            ),
+          ]),
+        ),
       ),
     );
   }
