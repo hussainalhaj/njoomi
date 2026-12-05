@@ -343,39 +343,72 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
 /// Shown when the user opens a password-recovery link.
 class NewPasswordScreen extends StatefulWidget {
-  const NewPasswordScreen({super.key});
+  const NewPasswordScreen({super.key, this.invited = false});
+  /// True for a parent who opened an email invitation: they choose their first password here.
+  final bool invited;
   @override
   State<NewPasswordScreen> createState() => _NewPasswordScreenState();
 }
 
 class _NewPasswordScreenState extends State<NewPasswordScreen> {
   final _p = TextEditingController();
+  final _p2 = TextEditingController();
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('كلمة مرور جديدة')),
-        body: ListView(padding: const EdgeInsets.all(24), children: [
-          TextField(controller: _p, obscureText: true, textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: Ar.password)),
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: () async {
-              if (_p.text.length < 8) {
-                toast(context, Ar.errors['weak_password']!, error: true);
-                return;
-              }
-              final ok = await guard(context, () async {
-                try {
-                  await Supabase.instance.client.auth.updateUser(UserAttributes(password: _p.text));
-                } catch (e) {
-                  throw mapError(e);
-                }
-                return true;
-              }, success: 'تم تغيير كلمة المرور');
-              if (ok == true && context.mounted) Navigator.pop(context);
-            },
-            child: const Text(Ar.save),
+  Widget build(BuildContext context) => PopScope(
+        canPop: !widget.invited,
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(widget.invited ? 'أهلاً بك في نجومي' : 'كلمة مرور جديدة'),
+            automaticallyImplyLeading: !widget.invited,
           ),
-        ]),
+          body: MascotBackground(
+            child: ListView(padding: const EdgeInsets.all(24), children: [
+              if (widget.invited) ...[
+                const BrandMark(size: 72),
+                const SizedBox(height: 16),
+                const Text('تمت دعوتك لمتابعة أطفال عائلتك. أنشئ كلمة مرور لحسابك لتدخل بها لاحقاً من أي جهاز.',
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                Text(Supabase.instance.client.auth.currentUser?.email ?? '',
+                    textAlign: TextAlign.center, textDirection: TextDirection.ltr,
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 20),
+              ],
+              TextField(controller: _p, obscureText: true, textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(labelText: Ar.password, helperText: '8 أحرف على الأقل، وتتضمن رقماً',
+                      prefixIcon: Icon(Icons.lock_outline))),
+              const SizedBox(height: 14),
+              TextField(controller: _p2, obscureText: true, textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور', prefixIcon: Icon(Icons.lock_outline))),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: () async {
+                  if (_p.text.length < 8 || !RegExp(r'\d').hasMatch(_p.text)) {
+                    toast(context, Ar.errors['weak_password']!, error: true);
+                    return;
+                  }
+                  if (_p.text != _p2.text) {
+                    toast(context, 'كلمتا المرور غير متطابقتين', error: true);
+                    return;
+                  }
+                  final ok = await guard(context, () async {
+                    try {
+                      await Supabase.instance.client.auth.updateUser(UserAttributes(
+                        password: _p.text,
+                        data: widget.invited ? {'njoomi_password_set': true} : null,
+                      ));
+                    } catch (e) {
+                      throw mapError(e);
+                    }
+                    return true;
+                  }, success: widget.invited ? 'تم إنشاء حسابك' : 'تم تغيير كلمة المرور');
+                  if (ok == true && context.mounted) Navigator.pop(context);
+                },
+                child: Text(widget.invited ? 'إنشاء كلمة المرور والدخول' : Ar.save),
+              ),
+            ]),
+          ),
+        ),
       );
 }
 
