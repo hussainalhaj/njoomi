@@ -283,7 +283,12 @@ class _RootGateState extends ConsumerState<RootGate> {
       AppMode.childPicker => const ProfilePickerScreen(),
       AppMode.child => ChildShell(key: ValueKey(s.childId), childId: s.childId!),
     };
-    return AnimatedSwitcher(duration: const Duration(milliseconds: 250), child: page);
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      // Fill the whole screen; the default switcher layout lets pages shrink to their content on wide screens.
+      layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, if (current != null) current]),
+      child: page,
+    );
   }
 }
 
