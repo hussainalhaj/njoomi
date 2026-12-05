@@ -49,7 +49,7 @@ jobs:
         run: |
           set -o pipefail
           flutter --version | tee -a build.log
-          flutter create --platforms android --org com.njoomi --project-name njoomi . 2>&1 | tee -a build.log
+          flutter create --platforms android,web --org com.njoomi --project-name njoomi . 2>&1 | tee -a build.log
           dart run tool/patch_android.dart 2>&1 | tee -a build.log
 
       - name: Get packages
@@ -129,7 +129,7 @@ jobs:
           set -o pipefail
           pip install -q fonttools brotli pillow
           python tool/gen_assets.py 2>&1 | tee web.log
-          flutter create --platforms web --org com.njoomi --project-name njoomi . 2>&1 | tee -a web.log
+          flutter create --platforms android,web --org com.njoomi --project-name njoomi . 2>&1 | tee -a web.log
           dart run tool/patch_web.dart 2>&1 | tee -a web.log
           flutter pub get 2>&1 | tee -a web.log
           dart run flutter_launcher_icons 2>&1 | tee -a web.log
