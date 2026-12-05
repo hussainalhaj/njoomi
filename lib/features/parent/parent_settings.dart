@@ -17,6 +17,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import '../auth/auth_screens.dart' show PolicySheet;
+import 'link_parent.dart';
 import 'parent_children.dart' show DevicesScreen;
 import 'parent_shell.dart';
 
@@ -202,10 +203,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         })
                       : null,
                 ),
+              ListTile(
+                key: const Key('link-parent'),
+                leading: const Icon(Icons.family_restroom, color: Brand.emerald),
+                title: const Text('ربط حساب ولي أمر آخر', style: TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: const Text('أرسل دعوة بالبريد ليتابع الأطفال ويدير نجومهم معك'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const LinkParentScreen()));
+                  reload();
+                },
+              ),
               if (fam.isOwner)
                 ListTile(
-                  leading: const Icon(Icons.group_add_outlined),
-                  title: const Text(Ar.inviteGuardian),
+                  leading: const Icon(Icons.pin_outlined),
+                  title: const Text('دعوة برمز بدلاً من البريد'),
                   onTap: () async {
                     final code = await guard(context, () => api.rpc<String>('create_guardian_invite'));
                     if (code == null || !context.mounted) return;
