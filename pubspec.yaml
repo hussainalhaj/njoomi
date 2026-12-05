@@ -38,6 +38,8 @@ flutter_launcher_icons:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/welcome/welcome.jpg
   fonts:
     - family: Tajawal
       fonts:
