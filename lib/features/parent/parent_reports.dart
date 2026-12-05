@@ -1,9 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/api.dart';
@@ -204,10 +203,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         b.writeln(['الأنشطة', d, fam.childName(s['child_id'] as String?), s['status'], (s['activities'] as Map?)?['name'], s['points_snapshot']]
             .map(esc).join(','));
       }
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/njoomi-report-$f-$t.csv');
-      await file.writeAsBytes(utf8.encode(b.toString()));
-      await Share.shareXFiles([XFile(file.path, mimeType: 'text/csv')], subject: 'تقرير نجومي');
+      // In memory, so it works the same on phones and in the web app.
+      final bytes = Uint8List.fromList(utf8.encode(b.toString()));
+      await Share.shareXFiles([XFile.fromData(bytes, name: 'njoomi-report-$f-$t.csv', mimeType: 'text/csv')],
+          subject: 'تقرير نجومي');
       return true;
     });
   }

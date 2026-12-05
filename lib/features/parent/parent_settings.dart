@@ -1,10 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/api.dart';
@@ -286,10 +285,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _export() async {
     await guard(context, () async {
       final data = await api.rpc('export_family_data');
-      final dir = await getTemporaryDirectory();
-      final f = File('${dir.path}/njoomi-family-export-${isoDate(DateTime.now())}.json');
-      await f.writeAsString(const JsonEncoder.withIndent('  ').convert(data));
-      await Share.shareXFiles([XFile(f.path, mimeType: 'application/json')], subject: 'بيانات عائلة نجومي');
+      final bytes = Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent('  ').convert(data)));
+      await Share.shareXFiles([XFile.fromData(bytes, name: 'njoomi-family-export-${isoDate(DateTime.now())}.json',
+          mimeType: 'application/json')], subject: 'بيانات عائلة نجومي');
       return true;
     });
   }
