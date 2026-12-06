@@ -68,7 +68,7 @@ class _NjoomiIntroState extends State<NjoomiIntro> {
                     textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                   ),
                   onPressed: widget.onDone,
-                  icon: const Icon(Icons.arrow_back_rounded),   // points "forward" in right-to-left
+                  icon: const Icon(Icons.arrow_forward_rounded),   // mirrored in right-to-left, so it points left (forward)
                   label: const Text('تخطي'),
                 ),
               ),
