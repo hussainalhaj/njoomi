@@ -332,7 +332,7 @@ class StatusChip extends StatelessWidget {
       'excused' => (Icons.do_not_disturb_on_outlined, Ar.stExcused, Colors.blueGrey),
       'not_required' => (Icons.remove_circle_outline, Ar.stNotRequired, Colors.blueGrey),
       'offline' => (Icons.cloud_upload_outlined, Ar.waitingConnection, Colors.blueGrey),
-      _ => (Icons.radio_button_unchecked, Ar.stAvailable, Brand.emerald),
+      _ => (Icons.radio_button_unchecked, Ar.stAvailable, Theme.of(context).colorScheme.primary),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

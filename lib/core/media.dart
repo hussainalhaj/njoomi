@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -8,8 +9,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'api.dart';
 import 'config.dart';
 
-/// Picks a photo, crops it to a centred square, resizes and re-encodes as JPEG.
-/// Re-encoding drops all EXIF metadata (including GPS location).
+/// Picks a photo, crops it to a centred square, resizes to 512 px and re-encodes
+/// as JPEG. Re-encoding drops all EXIF metadata (including GPS location).
 /// Profile photos use 512 px; reward pictures use 800 px so they look sharp
 /// as large cards in the rewards store.
 Future<Uint8List?> pickProcessedPhoto(ImageSource source, {int size = 512}) async {
@@ -53,35 +54,39 @@ class Media {
   }
 
   /// Short-lived (1 hour) signed URL, cached for 50 minutes.
-  static Future<String?> signedUrl(String? path) async {
-    if (path == null || path.isEmpty) return null;
+  /// Requests made close together are signed in one call, and a path already being signed is not signed again
+  /// (UAT NJM-027: the rewards screen used to make one slow request per picture).
+  static Future<String?> signedUrl(String? path) {
+    if (path == null || path.isEmpty) return Future.value(null);
     final c = _signed[path];
-    if (c != null && c.$2.isAfter(DateTime.now())) return c.$1;
-    try {
-      final url = await _bucket.createSignedUrl(path, 3600);
-      _signed[path] = (url, DateTime.now().add(const Duration(minutes: 50)));
-      return url;
-    } catch (_) {
-      return null;
-    }
+    if (c != null && c.$2.isAfter(DateTime.now())) return Future.value(c.$1);
+    final waiting = _pending[path];
+    if (waiting != null) return waiting.future;
+    final done = Completer<String?>();
+    _pending[path] = done;
+    _flush ??= Timer(const Duration(milliseconds: 40), _signPending);
+    return done.future;
   }
 
-  /// Deletes every object in the family's folder (used before family deletion).
-  static Future<void> purgeFamily(String familyId) async {
-    for (final sub in ['children', 'rewards', 'family']) {
-      try {
-        final top = await _bucket.list(path: '$familyId/$sub');
-        final paths = <String>[];
-        for (final o in top) {
-          if (o.id == null) {
-            final inner = await _bucket.list(path: '$familyId/$sub/${o.name}');
-            paths.addAll(inner.map((f) => '$familyId/$sub/${o.name}/${f.name}'));
-          } else {
-            paths.add('$familyId/$sub/${o.name}');
-          }
-        }
-        await remove(paths);
-      } catch (_) {}
+  static final _pending = <String, Completer<String?>>{};
+  static Timer? _flush;
+
+  static Future<void> _signPending() async {
+    _flush = null;
+    final batch = Map<String, Completer<String?>>.of(_pending);
+    _pending.clear();
+    if (batch.isEmpty) return;
+    try {
+      final signed = await _bucket.createSignedUrls(batch.keys.toList(), 3600);
+      for (final s in signed) {
+        final done = batch[s.path];
+        if (done == null || done.isCompleted || s.signedUrl.isEmpty) continue;
+        _signed[s.path] = (s.signedUrl, DateTime.now().add(const Duration(minutes: 50)));
+        done.complete(s.signedUrl);
+      }
+    } catch (_) {/* pictures fall back to their icon */}
+    for (final done in batch.values) {
+      if (!done.isCompleted) done.complete(null);
     }
   }
 }

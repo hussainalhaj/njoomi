@@ -9,11 +9,16 @@ import 'config.dart';
 import 'offline.dart';
 import 'secure_session_storage.dart';
 
-enum AppMode { loading, unconfigured, signedOut, parentSetup, parent, childPairing, childPicker, child }
+enum AppMode { loading, unconfigured, signedOut, parentSetup, inviteOffer, parent, childPairing, childPicker, child }
 
 class SessionState {
-  const SessionState(this.mode, {this.childId, this.profiles = const [], this.error, this.parkedChildDevice = false});
+  const SessionState(this.mode,
+      {this.childId, this.profiles = const [], this.error, this.parkedChildDevice = false, this.invite, this.removedFrom});
   final AppMode mode;
+  /// An email invitation waiting for this parent's answer (family_name, inviter_name, email).
+  final Map<String, dynamic>? invite;
+  /// Set once when this parent was removed from a family: the family's name, for an explanation.
+  final String? removedFrom;
   final String? childId;
   final List<Map<String, dynamic>> profiles;
   final String? error;
@@ -53,9 +58,12 @@ class SessionController extends StateNotifier<SessionState> {
           state = SessionState(AppMode.parent, parkedChildDevice: parked);
         } on AppException catch (e) {
           if (e.code == 'FORBIDDEN') {
-            // Not in a family yet: join the family that invited this email, if there is one.
-            final joined = await _acceptEmailInvite();
-            state = SessionState(joined ? AppMode.parent : AppMode.parentSetup, parkedChildDevice: parked);
+            // Not in a family: explain a removal first, then offer a waiting invitation, else start setup.
+            final removed = await _optional<String>('take_removal_notice');
+            final invite = await _optional<Map>('get_my_email_invite');
+            state = invite != null
+                ? SessionState(AppMode.inviteOffer, invite: Map<String, dynamic>.from(invite), removedFrom: removed)
+                : SessionState(AppMode.parentSetup, parkedChildDevice: parked, removedFrom: removed);
           } else if (e.isNetwork) {
             state = SessionState(AppMode.parent, parkedChildDevice: parked, error: e.message);
           } else {
@@ -73,12 +81,25 @@ class SessionController extends StateNotifier<SessionState> {
     }
   }
 
-  Future<bool> _acceptEmailInvite() async {
+  Future<T?> _optional<T>(String fn) async {
     try {
-      return await api.rpc('accept_my_email_invite') != null;
+      final r = await api.rpc(fn);
+      return r is T ? r : null;
     } catch (_) {
-      return false;
+      return null;
     }
+  }
+
+  /// The invited parent answers the invitation shown by [AppMode.inviteOffer].
+  Future<void> answerInvite(bool accept) async {
+    await api.rpc(accept ? 'accept_my_email_invite' : 'decline_my_email_invite');
+    await bootstrap();
+  }
+
+  /// Hides the "you were removed from …" explanation once read.
+  void clearRemovalNotice() {
+    state = SessionState(state.mode, childId: state.childId, profiles: state.profiles, error: state.error,
+        parkedChildDevice: state.parkedChildDevice, invite: state.invite);
   }
 
   /// True for a parent who joined from an email invitation and has not chosen a password yet.
@@ -150,13 +171,28 @@ class SessionController extends StateNotifier<SessionState> {
 
   // ---------------------------------------------------------------- child device
   Future<void> pairDevice(String code) async {
+    final fresh = auth.currentUser == null;
     try {
-      if (auth.currentUser == null) await auth.signInAnonymously();
+      if (fresh) await auth.signInAnonymously();
     } catch (e) {
       throw mapError(e);
     }
-    final r = await api.rpc('redeem_pairing_code', {'p_code': code.trim().toUpperCase(), 'p_label': kIsWeb ? 'آيباد / متصفح' : 'Android'});
-    if (r is Map && r['error'] != null) throw AppException(r['error'] as String);
+    final clean = code.toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
+    try {
+      final r = await api.rpc('redeem_pairing_code', {'p_code': clean, 'p_label': kIsWeb ? 'آيباد / متصفح' : 'Android'});
+      if (r is Map && r['error'] != null) throw AppException(r['error'] as String);
+    } catch (e) {
+      // A device that could not pair keeps no temporary login behind (UAT NJM-009).
+      if (fresh) {
+        try {
+          await api.rpc('discard_unpaired_device');
+        } catch (_) {}
+        try {
+          await auth.signOut(scope: SignOutScope.local);
+        } catch (_) {}
+      }
+      throw mapError(e);
+    }
     await _routeChildDevice();
   }
 
