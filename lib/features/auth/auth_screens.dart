@@ -138,6 +138,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  /// Leave no typed password in the page (the web keeps text fields in the document) — UAT NJM-023.
+  void _forgetPasswords() {
+    _pass.clear();
+    _pass2.clear();
+    FocusManager.instance.primaryFocus?.unfocus();
+    TextInput.finishAutofillContext(shouldSave: false);
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _pass.dispose();
+    _pass2.dispose();
+    super.dispose();
+  }
+
   @override
   void dispose() {
     _email.dispose();
@@ -231,6 +247,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final needsVerify = await guard(context, () => ref.read(sessionProvider.notifier).register(_email.text, _pass.text));
     if (!mounted) return;
     setState(() => _busy = false);
+    if (needsVerify != null) _forgetPasswords();
     if (needsVerify == true) {
       await showDialog<void>(
         context: context,
@@ -376,6 +393,13 @@ class NewPasswordScreen extends StatefulWidget {
 class _NewPasswordScreenState extends State<NewPasswordScreen> {
   final _p = TextEditingController();
   final _p2 = TextEditingController();
+
+  @override
+  void dispose() {
+    _p.dispose();
+    _p2.dispose();
+    super.dispose();
+  }
   @override
   Widget build(BuildContext context) => PopScope(
         canPop: !widget.invited,
@@ -425,6 +449,12 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                     }
                     return true;
                   }, success: widget.invited ? 'تم إنشاء حسابك' : 'تم تغيير كلمة المرور');
+                  if (ok == true) {
+                    _p.clear();
+                    _p2.clear();
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    TextInput.finishAutofillContext(shouldSave: false);
+                  }
                   if (ok == true && context.mounted) Navigator.pop(context);
                 },
                 child: Text(widget.invited ? 'إنشاء كلمة المرور والدخول' : Ar.save),

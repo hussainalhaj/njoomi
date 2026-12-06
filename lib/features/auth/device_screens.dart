@@ -61,10 +61,20 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]'))],
             style: const TextStyle(fontSize: 30, letterSpacing: 6, fontWeight: FontWeight.w800),
             decoration: const InputDecoration(labelText: Ar.pairingCode, counterText: ''),
+            onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _pair(),
           ),
+          if (_code.text.trim().isNotEmpty && _code.text.trim().length < 6)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('الرمز 6 أحرف على الأقل', textAlign: TextAlign.center),
+            ),
           const SizedBox(height: 20),
-          FilledButton(onPressed: _busy ? null : _pair, child: const Text('ربط الجهاز')),
+          FilledButton(
+            key: const Key('pair-button'),
+            onPressed: _busy || _code.text.trim().length < 6 ? null : _pair,
+            child: const Text('ربط الجهاز'),
+          ),
         ]),
       )),
     );
