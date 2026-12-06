@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../l10n/ar.dart';
+import '../../l10n/lang.dart';
 
 /// Branded welcome shown each time the app opens. The skip button appears after
 /// three seconds; tapping it continues to sign-in (or straight home when already signed in).
@@ -52,7 +53,7 @@ class _NjoomiIntroState extends State<NjoomiIntro> {
               if (showSkip) widget.onDone();
             },
             child: Semantics(
-            label: '${Ar.appName} – كل إنجاز يستاهل نجمة',
+            label: tr('${Ar.appName} – كل إنجاز يستاهل نجمة', '${Ar.appName} – every achievement deserves a star'),
             image: true,
             // Portrait fills the screen; landscape (iPad on its side, desktop) shows the whole picture.
             child: Image.asset('assets/welcome/welcome.jpg',
@@ -78,7 +79,7 @@ class _NjoomiIntroState extends State<NjoomiIntro> {
                   ),
                   onPressed: widget.onDone,
                   icon: const Icon(Icons.arrow_forward_rounded),   // mirrored in right-to-left, so it points left (forward)
-                  label: const Text('تخطي'),
+                  label: Text(tr('تخطي', 'Skip')),
                 ),
               ),
             ),
