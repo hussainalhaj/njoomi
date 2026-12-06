@@ -8,6 +8,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
+import '../../l10n/lang.dart';
 
 
 /// Parent onboarding: family → children → activities → rewards → done.
@@ -57,7 +58,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
 
   Future<void> _saveKids() async {
     if (kids.isEmpty) {
-      toast(context, 'أضف طفلاً واحداً على الأقل', error: true);
+      toast(context, tr('أضف طفلاً واحداً على الأقل', 'Add at least one child'), error: true);
       return;
     }
     setState(() => busy = true);
@@ -111,7 +112,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = ['العائلة', 'الأبناء', 'الأنشطة', 'المكافآت'];
+    final titles = [tr('العائلة', 'Family'), tr('الأبناء', 'Children'), tr('الأنشطة', 'Activities'), tr('المكافآت', 'Rewards')];
     final actions = <VoidCallback>[_createFamily, _saveKids, _toRewards, _finish];
     final pages = <Widget Function()>[_family, _children, _activities, _rewards];
     return Scaffold(
@@ -119,7 +120,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
         title: Text('${Ar.familySetup} (${step + 1}/4)'),
         actions: [
           if (step == 0)
-            TextButton(onPressed: () => ref.read(sessionProvider.notifier).signOut(), child: const Text(Ar.logout)),
+            TextButton(onPressed: () => ref.read(sessionProvider.notifier).signOut(), child: Text(Ar.logout)),
         ],
       ),
       body: SafeArea(
@@ -144,7 +145,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
             padding: const EdgeInsets.all(16),
             child: Row(children: [
               if (step > 1)
-                Expanded(child: OutlinedButton(onPressed: busy ? null : () => setState(() => step--), child: const Text(Ar.back))),
+                Expanded(child: OutlinedButton(onPressed: busy ? null : () => setState(() => step--), child: Text(Ar.back))),
               if (step > 1) const SizedBox(width: 12),
               Expanded(
                 flex: 2,
@@ -152,7 +153,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
                   onPressed: busy ? null : actions[step],
                   child: busy
                       ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-                      : Text(step == 3 ? 'إنهاء الإعداد' : Ar.next),
+                      : Text(step == 3 ? tr('إنهاء الإعداد', 'Finish setup') : Ar.next),
                 ),
               ),
             ]),
@@ -165,9 +166,9 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
   Widget _family() => ListView(padding: const EdgeInsets.all(20), children: [
         const BrandMark(size: 64),
         const SizedBox(height: 20),
-        TextField(controller: familyName, decoration: const InputDecoration(labelText: Ar.familyName, hintText: 'مثال: عائلة أحمد')),
+        TextField(controller: familyName, decoration: InputDecoration(labelText: Ar.familyName, hintText: tr('مثال: عائلة أحمد', 'Example: Ahmed family'))),
         const SizedBox(height: 14),
-        TextField(controller: parentName, decoration: const InputDecoration(labelText: Ar.yourName)),
+        TextField(controller: parentName, decoration: InputDecoration(labelText: Ar.yourName)),
         const SizedBox(height: 14),
         CountryTimeZoneFields(
           country: country,
@@ -181,7 +182,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
         const Divider(),
         TextButton.icon(
           icon: const Icon(Icons.group_add_outlined),
-          label: const Text(Ar.joinAsGuardian),
+          label: Text(Ar.joinAsGuardian),
           onPressed: _joinWithInvite,
         ),
         const SizedBox(height: 8),
@@ -202,7 +203,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
   }
 
   Widget _children() => ListView(padding: const EdgeInsets.all(20), children: [
-        const Text('أضف أبناءك. يمكنك تعديل الصور والإعدادات لاحقاً.'),
+        Text(tr('أضف أبناءك. يمكنك تعديل الصور والإعدادات لاحقاً.', 'Add your children. You can change photos and settings later.')),
         const SizedBox(height: 12),
         for (var i = 0; i < kids.length; i++)
           Card(
@@ -218,7 +219,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
           ),
         OutlinedButton.icon(
           icon: const Icon(Icons.add),
-          label: const Text(Ar.addChild),
+          label: Text(Ar.addChild),
           onPressed: () async {
             final k = await showModalBottomSheet<Map<String, dynamic>>(
                 context: context, isScrollControlled: true, useSafeArea: true, builder: (_) => ChildForm(index: kids.length));
@@ -233,7 +234,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
       groups.putIfAbsent(t['category_key'] as String, () => []).add(t);
     }
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('اختر الأنشطة المناسبة لكل طفل. القيم مقترحة ويمكن تعديلها لاحقاً.'),
+      Text(tr('اختر الأنشطة المناسبة لكل طفل. القيم مقترحة ويمكن تعديلها لاحقاً.', 'Choose suitable activities for each child. The values are suggestions you can change later.')),
       for (final g in groups.values)
         for (final t in g)
           Card(
@@ -266,12 +267,12 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
   }
 
   Widget _rewards() => ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('اختر المكافآت الأولى. يمكنك إضافة صور لها وتعديل أسعارها لاحقاً من صفحة المكافآت.'),
+        Text(tr('اختر المكافآت الأولى. يمكنك إضافة صور لها وتعديل أسعارها لاحقاً من صفحة المكافآت.', 'Choose the first rewards. You can add photos and change prices later from the Rewards page.')),
         const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(color: Brand.gold.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(14)),
-          child: const Text(Ar.basicNeedsNote),
+          child: Text(Ar.basicNeedsNote),
         ),
         for (final r in rewardTemplates)
           CheckboxListTile(
@@ -313,19 +314,19 @@ class _ChildFormState extends State<ChildForm> {
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(20), children: [
             Text(widget.initial == null ? Ar.addChild : Ar.edit, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 14),
-            TextFormField(controller: name, decoration: const InputDecoration(labelText: Ar.name),
+            TextFormField(controller: name, decoration: InputDecoration(labelText: Ar.name),
                 validator: (v) => (v ?? '').trim().isEmpty ? Ar.required : null),
             const SizedBox(height: 12),
-            TextFormField(controller: nick, decoration: const InputDecoration(labelText: '${Ar.nickname} (${Ar.optional})')),
+            TextFormField(controller: nick, decoration: InputDecoration(labelText: '${Ar.nickname} (${Ar.optional})')),
             const SizedBox(height: 12),
-            TextFormField(controller: age, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: Ar.age),
-                validator: (v) => v != null && v.isNotEmpty && (int.tryParse(v) == null || int.parse(v) > 25) ? 'عمر غير صحيح' : null),
+            TextFormField(controller: age, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: Ar.age),
+                validator: (v) => v != null && v.isNotEmpty && (int.tryParse(v) == null || int.parse(v) > 25) ? tr('عمر غير صحيح', 'Invalid age') : null),
             if (widget.extended) ...[
               const SizedBox(height: 12),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.cake_outlined),
-                title: Text(birth ?? 'تاريخ الميلاد (اختياري)'),
+                title: Text(birth ?? tr('تاريخ الميلاد (اختياري)', 'Date of birth (optional)')),
                 trailing: birth == null ? null : IconButton(tooltip: Ar.delete, icon: const Icon(Icons.close),
                     onPressed: () => setState(() => birth = null)),
                 onTap: () async {
@@ -334,10 +335,10 @@ class _ChildFormState extends State<ChildForm> {
                   if (d != null) setState(() => birth = isoDate(d));
                 },
               ),
-              const Text(Ar.interfaceMode, style: TextStyle(fontWeight: FontWeight.w700)),
+              Text(Ar.interfaceMode, style: TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               SegmentedButton<String>(
-                segments: const [
+                segments: [
                   ButtonSegment(value: 'early', label: Text(Ar.modeEarly)),
                   ButtonSegment(value: 'standard', label: Text(Ar.modeStandard)),
                   ButtonSegment(value: 'teen', label: Text(Ar.modeTeen)),
@@ -347,7 +348,7 @@ class _ChildFormState extends State<ChildForm> {
               ),
             ],
             const SizedBox(height: 14),
-            const Text(Ar.chooseAvatar, style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(Ar.chooseAvatar, style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final e in avatarPresets.entries)
@@ -363,12 +364,12 @@ class _ChildFormState extends State<ChildForm> {
                 ),
             ]),
             const SizedBox(height: 14),
-            const Text(Ar.color, style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(Ar.color, style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             Wrap(spacing: 10, children: [
               for (final c in Brand.childColors)
                 Semantics(
-                  label: 'لون',
+                  label: tr('لون', 'Colour'),
                   selected: color == c,
                   child: InkWell(
                     onTap: () => setState(() => color = c),
@@ -391,7 +392,7 @@ class _ChildFormState extends State<ChildForm> {
                   if (widget.extended) 'birth_date': birth,
                 });
               },
-              child: const Text(Ar.save),
+              child: Text(Ar.save),
             ),
           ]),
         ),

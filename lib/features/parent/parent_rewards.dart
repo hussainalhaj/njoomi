@@ -13,6 +13,7 @@ import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import '../child/child_rewards.dart' show RewardImage;
 import 'parent_shell.dart';
+import '../../l10n/lang.dart';
 
 class RewardsAdminScreen extends ConsumerStatefulWidget {
   const RewardsAdminScreen({super.key});
@@ -35,8 +36,8 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
     final ids = selected.toList();
     if (ids.isEmpty) return;
     if (action == 'archive' &&
-        !await confirmDialog(context, 'حذف ${ids.length} مكافأة',
-            'ستُزال المكافآت المحددة من المتجر نهائياً، وتبقى الطلبات السابقة في السجل.', destructive: true)) {
+        !await confirmDialog(context, tr('حذف ${ids.length} مكافأة', 'Delete ${ids.length} rewards'),
+            tr('ستُزال المكافآت المحددة من المتجر نهائياً، وتبقى الطلبات السابقة في السجل.', 'The selected rewards will be removed from the store permanently; past requests stay in the history.'), destructive: true)) {
       return;
     }
     if (!mounted) return;
@@ -47,7 +48,7 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
         await Api.instance.rpc('set_rewards_active', {'p_ids': ids, 'p_active': action == 'show'});
       }
       return true;
-    }, success: switch (action) { 'hide' => 'تم إخفاء ${ids.length} مكافأة', 'show' => 'تم إظهار ${ids.length} مكافأة', _ => 'تم الحذف' });
+    }, success: switch (action) { 'hide' => tr('تم إخفاء ${ids.length} مكافأة', '${ids.length} rewards hidden'), 'show' => tr('تم إظهار ${ids.length} مكافأة', '${ids.length} rewards shown'), _ => tr('تم الحذف', 'Deleted') });
     if (ok == true && mounted) {
       setState(() {
         selected.clear();
@@ -78,11 +79,11 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
                   child: Row(children: [
                     Expanded(child: FilledButton.icon(
                         onPressed: selected.isEmpty ? null : () => _bulk('hide'),
-                        icon: const Icon(Icons.visibility_off_outlined), label: Text('إخفاء (${selected.length})'))),
+                        icon: const Icon(Icons.visibility_off_outlined), label: Text(tr('إخفاء (${selected.length})', 'Hide (${selected.length})')))),
                     const SizedBox(width: 6),
                     Expanded(child: OutlinedButton.icon(
                         onPressed: selected.isEmpty ? null : () => _bulk('show'),
-                        icon: const Icon(Icons.visibility_outlined), label: const Text('إظهار'))),
+                        icon: const Icon(Icons.visibility_outlined), label: Text(tr('إظهار', 'Show')))),
                     const SizedBox(width: 6),
                     IconButton.outlined(
                         tooltip: Ar.delete,
@@ -95,7 +96,7 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
           heroTag: 'add-reward',
           onPressed: () => _edit(),
           icon: const Icon(Icons.add_photo_alternate_outlined),
-          label: const Text(Ar.newReward),
+          label: Text(Ar.newReward),
         ),
         body: Loader<_RewardsData>(
           key: _key,
@@ -117,12 +118,12 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(color: Brand.gold.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(14)),
-                  child: const Text('${Ar.basicNeedsNote}\nنصيحة: أضف صورة جذابة لكل مكافأة لتحفيز أطفالك.'),
+                  child: Text(tr('${Ar.basicNeedsNote}\nنصيحة: أضف صورة جذابة لكل مكافأة لتحفيز أطفالك.', '${Ar.basicNeedsNote}\nTip: add an attractive photo to each reward to motivate your children.')),
                 ),
                 const SizedBox(height: 8),
                 if (kids.length > 1)
                   Wrap(spacing: 6, runSpacing: 4, children: [
-                    ChoiceChip(label: const Text('كل الأبناء'), selected: childFilter == null,
+                    ChoiceChip(label: Text(tr('كل الأبناء', 'All children')), selected: childFilter == null,
                         onSelected: (_) => setState(() => childFilter = null)),
                     for (final k in kids)
                       ChoiceChip(label: Text((k['nickname'] ?? k['name']) as String), selected: childFilter == k['id'],
@@ -134,7 +135,7 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
                     height: 44,
                     child: ListView(scrollDirection: Axis.horizontal, children: [
                       Padding(padding: const EdgeInsetsDirectional.only(end: 6),
-                          child: ChoiceChip(label: const Text(Ar.allCategories), selected: category == null,
+                          child: ChoiceChip(label: Text(Ar.allCategories), selected: category == null,
                               onSelected: (_) => setState(() => category = null))),
                       for (final c in _cats)
                         Padding(padding: const EdgeInsetsDirectional.only(end: 6),
@@ -144,7 +145,7 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
                   ),
                 ],
                 Row(children: [
-                  Text(selecting ? '${selected.length} من ${rows.length} محددة' : '${rows.length} مكافأة',
+                  Text(selecting ? tr('${selected.length} من ${rows.length} محددة', '${selected.length} of ${rows.length} selected') : tr('${rows.length} مكافأة', '${rows.length} rewards'),
                       style: Theme.of(context).textTheme.bodySmall),
                   const Spacer(),
                   if (selecting)
@@ -152,18 +153,18 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
                       onPressed: () => setState(() => selected.length == _shown.length
                           ? selected.clear()
                           : selected.addAll(_shown.map((r) => r['id'] as String))),
-                      child: Text(selected.length == rows.length && rows.isNotEmpty ? 'إلغاء الكل' : 'تحديد الكل'),
+                      child: Text(selected.length == rows.length && rows.isNotEmpty ? tr('إلغاء الكل', 'Clear all') : tr('تحديد الكل', 'Select all')),
                     ),
                   TextButton.icon(
                     icon: Icon(selecting ? Icons.close : Icons.checklist),
-                    label: Text(selecting ? Ar.cancel : 'تحديد عدة مكافآت'),
+                    label: Text(selecting ? Ar.cancel : tr('تحديد عدة مكافآت', 'Select several rewards')),
                     onPressed: () => setState(() {
                       selecting = !selecting;
                       selected.clear();
                     }),
                   ),
                 ]),
-                if (rows.isEmpty) const EmptyView(text: 'لا توجد مكافآت. أضف أول مكافأة!'),
+                if (rows.isEmpty) EmptyView(text: tr('لا توجد مكافآت. أضف أول مكافأة!', 'No rewards. Add your first reward!')),
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -190,17 +191,17 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
                           Stack(children: [
                             RewardImage(reward: r, height: 120),
                             if (r['image_path'] == null)
-                              const PositionedDirectional(
+                              PositionedDirectional(
                                   bottom: 6, end: 6,
                                   child: Chip(visualDensity: VisualDensity.compact, avatar: Icon(Icons.add_a_photo, size: 16),
-                                      label: Text('أضف صورة'))),
+                                      label: Text(tr('أضف صورة', 'Add photo')))),
                             if (r['is_savings_goal'] == true)
-                              const PositionedDirectional(top: 6, end: 6,
-                                  child: Chip(visualDensity: VisualDensity.compact, label: Text('✨ حلم'))),
+                              PositionedDirectional(top: 6, end: 6,
+                                  child: Chip(visualDensity: VisualDensity.compact, label: Text(tr('✨ حلم', '✨ Dream')))),
                             if (r['is_active'] != true)
-                              const PositionedDirectional(bottom: 6, start: 6,
+                              PositionedDirectional(bottom: 6, start: 6,
                                   child: Chip(visualDensity: VisualDensity.compact, avatar: Icon(Icons.visibility_off, size: 16),
-                                      label: Text('مخفية'))),
+                                      label: Text(tr('مخفية', 'Hidden')))),
                             if (selecting)
                               PositionedDirectional(top: 2, start: 2,
                                   child: Checkbox(value: isSel, onChanged: (_) => _toggle(id),
@@ -214,7 +215,7 @@ class _RewardsAdminScreenState extends ConsumerState<RewardsAdminScreen> {
                           ),
                           Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), child: StarCount(asInt(r['cost']), size: 14)),
                           if (r['inventory'] != null)
-                            Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text('المتبقي: ${r['inventory']}',
+                            Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(tr('المتبقي: ${r['inventory']}', 'Left: ${r['inventory']}'),
                                 style: Theme.of(context).textTheme.bodySmall)),
                         ]),
                       ),
@@ -348,7 +349,7 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
               tooltip: Ar.archive,
               icon: const Icon(Icons.archive_outlined),
               onPressed: () async {
-                if (!await confirmDialog(context, Ar.archive, 'ستختفي المكافأة من المتجر، وتبقى الطلبات السابقة في السجل.')) return;
+                if (!await confirmDialog(context, Ar.archive, tr('ستختفي المكافأة من المتجر، وتبقى الطلبات السابقة في السجل.', 'The reward will disappear from the store; past requests stay in the history.'))) return;
                 if (!context.mounted) return;
                 final ok = await guard(context, () async {
                   await Api.instance.rpc('archive_reward', {'p_id': r!['id']});
@@ -366,10 +367,10 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
           const SizedBox(height: 10),
           Row(children: [
             Expanded(child: OutlinedButton.icon(onPressed: () => _pick(ImageSource.gallery),
-                icon: const Icon(Icons.photo_library_outlined), label: const Text('من المعرض'))),
+                icon: const Icon(Icons.photo_library_outlined), label: Text(tr('من المعرض', 'From gallery')))),
             const SizedBox(width: 8),
             Expanded(child: OutlinedButton.icon(onPressed: () => _pick(ImageSource.camera),
-                icon: const Icon(Icons.photo_camera_outlined), label: const Text('التقاط صورة'))),
+                icon: const Icon(Icons.photo_camera_outlined), label: Text(tr('التقاط صورة', 'Take a photo')))),
           ]),
           if (newImage != null || (imagePath != null && !removeImage))
             TextButton.icon(
@@ -378,10 +379,10 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
                 removeImage = true;
               }),
               icon: const Icon(Icons.hide_image_outlined),
-              label: const Text('إزالة الصورة واستخدام أيقونة'),
+              label: Text(tr('إزالة الصورة واستخدام أيقونة', 'Remove photo and use an icon')),
             ),
           const SizedBox(height: 4),
-          Text('أيقونة بديلة عند عدم وجود صورة', style: Theme.of(context).textTheme.bodySmall),
+          Text(tr('أيقونة بديلة عند عدم وجود صورة', 'Icon shown when there is no photo'), style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final k in ['gift', 'cash', 'savings', 'icecream', 'burger', 'cafe', 'movie', 'game', 'restaurant', 'family', 'book',
@@ -389,10 +390,10 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
               ChoiceChip(label: Icon(iconFor(k), size: 20), selected: icon == k, onSelected: (_) => setState(() => icon = k)),
           ]),
           const SizedBox(height: 16),
-          TextFormField(controller: name, decoration: const InputDecoration(labelText: Ar.name),
+          TextFormField(controller: name, decoration: InputDecoration(labelText: Ar.name),
               validator: (v) => (v ?? '').trim().isEmpty ? Ar.required : null),
           const SizedBox(height: 12),
-          TextFormField(controller: desc, maxLines: 2, decoration: const InputDecoration(labelText: '${Ar.notes} (${Ar.optional})')),
+          TextFormField(controller: desc, maxLines: 2, decoration: InputDecoration(labelText: '${Ar.notes} (${Ar.optional})')),
           const SizedBox(height: 12),
           Autocomplete<String>(
             initialValue: TextEditingValue(text: categoryCtl.text),
@@ -402,14 +403,14 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
               controller: ctl,
               focusNode: focus,
               onChanged: (v) => categoryCtl.text = v,
-              decoration: const InputDecoration(labelText: Ar.rewardCategory, hintText: 'مثال: الأكل والحلويات'),
+              decoration: InputDecoration(labelText: Ar.rewardCategory, hintText: tr('مثال: الأكل والحلويات', 'Example: food and sweets')),
             ),
           ),
           const SizedBox(height: 12),
-          const Text(Ar.pricingMode, style: TextStyle(fontWeight: FontWeight.w700)),
+          Text(Ar.pricingMode, style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           SegmentedButton<String>(
-            segments: const [
+            segments: [
               ButtonSegment(value: 'cash', label: Text(Ar.pricingCash), icon: Icon(Icons.payments_outlined)),
               ButtonSegment(value: 'non_monetary', label: Text(Ar.pricingItem), icon: Icon(Icons.card_giftcard)),
               ButtonSegment(value: 'fixed', label: Text(Ar.pricingFixed), icon: Icon(Icons.star_outline)),
@@ -425,7 +426,7 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
             TextFormField(
               controller: valueQar,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: Ar.valueQar, suffixText: 'ر.ق', helperText: Ar.pricingRule, helperMaxLines: 2),
+              decoration: InputDecoration(labelText: Ar.valueQar, suffixText: tr('ر.ق', 'QAR'), helperText: Ar.pricingRule, helperMaxLines: 2),
               onChanged: (_) => setState(_recalc),
             ),
           ],
@@ -434,25 +435,25 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
             controller: cost,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(labelText: Ar.cost, prefixIcon: Icon(Icons.star_rounded, color: Brand.gold)),
-            validator: (v) => (int.tryParse(v ?? '') ?? 0) < 1 ? 'أدخل رقماً أكبر من صفر' : null,
+            decoration: InputDecoration(labelText: Ar.cost, prefixIcon: Icon(Icons.star_rounded, color: Brand.gold)),
+            validator: (v) => (int.tryParse(v ?? '') ?? 0) < 1 ? tr('أدخل رقماً أكبر من صفر', 'Enter a number greater than zero') : null,
           ),
           if (r != null)
-            const Padding(padding: EdgeInsets.only(top: 4),
-                child: Text('تغيير السعر لا يؤثر على الطلبات الحالية.', style: TextStyle(fontSize: 12))),
+            Padding(padding: EdgeInsets.only(top: 4),
+                child: Text(tr('تغيير السعر لا يؤثر على الطلبات الحالية.', 'Changing the price does not affect current requests.'), style: TextStyle(fontSize: 12))),
           const SizedBox(height: 12),
           Row(children: [
             Expanded(child: TextFormField(controller: inv, keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: const InputDecoration(labelText: Ar.inventory))),
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: InputDecoration(labelText: Ar.inventory))),
             const SizedBox(width: 8),
             Expanded(child: TextFormField(controller: maxPer, keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: const InputDecoration(labelText: Ar.maxPerChild))),
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: InputDecoration(labelText: Ar.maxPerChild))),
           ]),
-          SwitchListTile(value: dream, onChanged: (v) => setState(() => dream = v), title: const Text(Ar.savingsGoal),
-              subtitle: const Text('تظهر في أعلى المتجر مع شريط تقدّم يحفّز الطفل على الادخار')),
-          SwitchListTile(value: needsApproval, onChanged: (v) => setState(() => needsApproval = v), title: const Text(Ar.needsApproval)),
-          SwitchListTile(value: active, onChanged: (v) => setState(() => active = v), title: const Text('ظاهرة في المتجر')),
-          SwitchListTile(value: allChildren, onChanged: (v) => setState(() => allChildren = v), title: const Text(Ar.allChildren)),
+          SwitchListTile(value: dream, onChanged: (v) => setState(() => dream = v), title: Text(Ar.savingsGoal),
+              subtitle: Text(tr('تظهر في أعلى المتجر مع شريط تقدّم يحفّز الطفل على الادخار', 'Shown at the top of the store with a progress bar that motivates the child to save'))),
+          SwitchListTile(value: needsApproval, onChanged: (v) => setState(() => needsApproval = v), title: Text(Ar.needsApproval)),
+          SwitchListTile(value: active, onChanged: (v) => setState(() => active = v), title: Text(tr('ظاهرة في المتجر', 'Shown in the store'))),
+          SwitchListTile(value: allChildren, onChanged: (v) => setState(() => allChildren = v), title: Text(Ar.allChildren)),
           if (!allChildren)
             Wrap(spacing: 6, children: [
               for (final k in kids)
@@ -464,7 +465,7 @@ class _RewardEditorState extends ConsumerState<RewardEditor> {
             ]),
           const SizedBox(height: 20),
           FilledButton(onPressed: busy ? null : _save,
-              child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Text(Ar.save)),
+              child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : Text(Ar.save)),
         ]),
       ),
     );

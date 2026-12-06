@@ -11,6 +11,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import 'parent_shell.dart';
+import '../../l10n/lang.dart';
 
 class ReportsScreen extends ConsumerStatefulWidget {
   const ReportsScreen({super.key});
@@ -33,23 +34,23 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   Widget build(BuildContext context) {
     final fam = ref.watch(familyProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text(Ar.navReports), actions: [
+      appBar: AppBar(title: Text(Ar.navReports), actions: [
         IconButton(tooltip: Ar.exportCsv, icon: const Icon(Icons.file_download_outlined), onPressed: _exportCsv),
       ]),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
           child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            for (final (v, l) in [(1, Ar.today), (7, 'أسبوع'), (30, '30 يوماً'), (0, 'هذا الشهر')])
+            for (final (v, l) in [(1, Ar.today), (7, tr('أسبوع', 'Week')), (30, tr('30 يوماً', '30 days')), (0, tr('هذا الشهر', 'This month'))])
               ChoiceChip(label: Text(l), selected: range == v, onSelected: (_) {
                 setState(() => range = v);
                 _key.currentState?.reload();
               }),
             DropdownButton<String?>(
               value: child,
-              hint: const Text('كل الأبناء'),
+              hint: Text(tr('كل الأبناء', 'All children')),
               items: [
-                const DropdownMenuItem<String?>(value: null, child: Text('كل الأبناء')),
+                DropdownMenuItem<String?>(value: null, child: Text(tr('كل الأبناء', 'All children'))),
                 for (final c in fam.children) DropdownMenuItem<String?>(value: c['id'] as String, child: Text(c['name'] as String)),
               ],
               onChanged: (v) {
@@ -97,23 +98,23 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 final sched = asInt(c['scheduled']);
                 final pct = sched == 0 ? null : (asInt(c['completed_scheduled']) / sched * 100).clamp(0, 100).round();
                 return Wrap(spacing: 16, runSpacing: 6, children: [
-                  _kv('مكتسبة', fmtNum(c['earned'])),
-                  _kv('مستبدلة', fmtNum(c['redeemed'])),
-                  _kv('معتمدة', '${c['approved']}'),
-                  _kv('معلقة', '${c['pending']}'),
-                  _kv('معذور / غير مطلوب', '${c['excused']}'),
-                  _kv('نسبة الإنجاز', pct == null ? '—' : '$pct%'),
+                  _kv(tr('مكتسبة', 'Earned'), fmtNum(c['earned'])),
+                  _kv(tr('مستبدلة', 'Redeemed'), fmtNum(c['redeemed'])),
+                  _kv(tr('معتمدة', 'Approved'), '${c['approved']}'),
+                  _kv(tr('معلقة', 'Pending'), '${c['pending']}'),
+                  _kv(tr('معذور / غير مطلوب', 'Excused / not required'), '${c['excused']}'),
+                  _kv(tr('نسبة الإنجاز', 'Completion rate'), pct == null ? '—' : '$pct%'),
                 ]);
               }),
             ]),
           ),
         ),
-      const Text('تُحسب نسبة الإنجاز من الأنشطة اليومية المجدولة فقط، ولا تدخل فيها الأيام المعذورة أو الموقوفة أو الإجازات.',
+      Text(tr('تُحسب نسبة الإنجاز من الأنشطة اليومية المجدولة فقط، ولا تدخل فيها الأيام المعذورة أو الموقوفة أو الإجازات.', 'The completion rate counts scheduled daily activities only; excused, paused and holiday days are not included.'),
           style: TextStyle(fontSize: 12)),
       if (daily.length > 1) ...[
-        const SectionTitle('النجوم المكتسبة يومياً'),
+        SectionTitle(tr('النجوم المكتسبة يومياً', 'Stars earned per day')),
         Semantics(
-          label: 'رسم بياني للنجوم اليومية',
+          label: tr('رسم بياني للنجوم اليومية', 'Chart of daily stars'),
           child: SizedBox(
             height: 160,
             child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -137,7 +138,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         ),
       ],
       if (cats.isNotEmpty) ...[
-        const SectionTitle('النجوم حسب الفئة'),
+        SectionTitle(tr('النجوم حسب الفئة', 'Stars by category')),
         for (final c in cats)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -155,12 +156,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
       ],
       if (top.isNotEmpty) ...[
-        const SectionTitle('أكثر الأنشطة إنجازاً'),
+        SectionTitle(tr('أكثر الأنشطة إنجازاً', 'Most completed activities')),
         for (final t in top)
           ListTile(dense: true, leading: Icon(iconFor(t['icon'] as String?)), title: Text(t['name'] as String), trailing: Text('${t['approved']}')),
       ],
       if (reds.isNotEmpty) ...[
-        const SectionTitle('سجل المكافآت'),
+        SectionTitle(tr('سجل المكافآت', 'Reward history')),
         for (final x in reds)
           ListTile(
             dense: true,
@@ -188,25 +189,25 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           order: 'local_date', ascending: true, limit: 5000);
       String esc(Object? v) => '"${(v ?? '').toString().replaceAll('"', '""')}"';
       final b = StringBuffer('﻿');
-      b.writeln(['القسم', 'التاريخ', 'الطفل', 'النوع / الحالة', 'الوصف', 'النجوم'].map(esc).join(','));
+      b.writeln([tr('القسم', 'Section'), tr('التاريخ', 'Date'), tr('الطفل', 'Child'), tr('النوع / الحالة', 'Type / status'), tr('الوصف', 'Description'), tr('النجوم', 'Stars')].map(esc).join(','));
       for (final x in tx) {
         final d = (x['local_date'] ?? (x['created_at'] as String).substring(0, 10)) as String;
         if (d.compareTo(f) < 0 || d.compareTo(t) > 0) continue;
         if (child != null && x['child_id'] != child) continue;
-        b.writeln([ 'سجل النجوم', d, fam.childName(x['child_id'] as String?), Ar.txTypes[x['type']] ?? x['type'], x['description'], x['amount']]
+        b.writeln([ tr('سجل النجوم', 'Star history'), d, fam.childName(x['child_id'] as String?), Ar.txTypes[x['type']] ?? x['type'], x['description'], x['amount']]
             .map(esc).join(','));
       }
       for (final s in subs) {
         final d = s['local_date'] as String;
         if (d.compareTo(f) < 0 || d.compareTo(t) > 0) continue;
         if (child != null && s['child_id'] != child) continue;
-        b.writeln(['الأنشطة', d, fam.childName(s['child_id'] as String?), s['status'], (s['activities'] as Map?)?['name'], s['points_snapshot']]
+        b.writeln([tr('الأنشطة', 'Activities'), d, fam.childName(s['child_id'] as String?), s['status'], (s['activities'] as Map?)?['name'], s['points_snapshot']]
             .map(esc).join(','));
       }
       // In memory, so it works the same on phones and in the web app.
       final bytes = Uint8List.fromList(utf8.encode(b.toString()));
       await Share.shareXFiles([XFile.fromData(bytes, name: 'njoomi-report-$f-$t.csv', mimeType: 'text/csv')],
-          subject: 'تقرير نجومي');
+          subject: tr('تقرير نجومي', 'NJOOMI report'));
       return true;
     });
   }

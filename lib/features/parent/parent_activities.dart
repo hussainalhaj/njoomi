@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import 'parent_shell.dart';
+import '../../l10n/lang.dart';
 
 class ActivitiesScreen extends ConsumerStatefulWidget {
   const ActivitiesScreen({super.key});
@@ -59,7 +60,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
             heroTag: 'add-activity',
             onPressed: () => _edit(d),
             icon: const Icon(Icons.add),
-            label: const Text(Ar.newActivity),
+            label: Text(Ar.newActivity),
           ),
           body: RefreshIndicator(
             onRefresh: reload,
@@ -68,8 +69,8 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.pause_circle_outline),
-                    title: const Text('إيقاف أو استئناف أنشطة لطفل'),
-                    subtitle: const Text('مثل الصلوات عند العذر، أو الواجبات في الإجازة، بدون أي خصم'),
+                    title: Text(tr('إيقاف أو استئناف أنشطة لطفل', 'Pause or resume a child\'s activities')),
+                    subtitle: Text(tr('مثل الصلوات عند العذر، أو الواجبات في الإجازة، بدون أي خصم', 'For example prayers during an excused period, or homework during holidays, with no deduction')),
                     onTap: () => _pauseDialog(d),
                   ),
                 ),
@@ -94,14 +95,14 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                         if (a['parent_assisted'] == true) Ar.parentAssisted,
                         fmtStars(a['default_points']),
                         d.assigns.where((x) => x['activity_id'] == a['id'] && x['is_active'] == true)
-                            .map((x) => fam.childName(x['child_id'] as String?)).join('، '),
+                            .map((x) => fam.childName(x['child_id'] as String?)).join(tr('، ', ', ')),
                       ].where((x) => x.isNotEmpty).join(' • ')),
-                      trailing: a['is_active'] == true ? null : const Text('متوقف'),
+                      trailing: a['is_active'] == true ? null : Text(tr('متوقف', 'Paused')),
                       onTap: () => _edit(d, a),
                     ),
                   ),
               ],
-              if (d.acts.isEmpty) const EmptyView(text: 'لا توجد أنشطة. أضف نشاطاً جديداً.'),
+              if (d.acts.isEmpty) EmptyView(text: tr('لا توجد أنشطة. أضف نشاطاً جديداً.', 'No activities. Add a new activity.')),
             ]),
           ),
         );
@@ -118,7 +119,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setS) => AlertDialog(
-          title: const Text('إيقاف مؤقت للأنشطة'),
+          title: Text(tr('إيقاف مؤقت للأنشطة', 'Pause activities')),
           content: SizedBox(
             width: 400,
             child: ListView(shrinkWrap: true, children: [
@@ -129,14 +130,14 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                 onChanged: (v) => setS(() => child = v),
               ),
               SegmentedButton<bool>(
-                segments: const [ButtonSegment(value: true, label: Text('إيقاف')), ButtonSegment(value: false, label: Text('استئناف'))],
+                segments: [ButtonSegment(value: true, label: Text(tr('إيقاف', 'Pause'))), ButtonSegment(value: false, label: Text(tr('استئناف', 'Resume')))],
                 selected: {pause},
                 onSelectionChanged: (s) => setS(() => pause = s.first),
               ),
               TextButton(
                 onPressed: () => setS(() => chosen.addAll(d.acts.where((a) => a['prayer_key'] != null || a['is_mosque_bonus'] == true)
                     .map((a) => a['id'] as String))),
-                child: const Text('تحديد الصلوات'),
+                child: Text(tr('تحديد الصلوات', 'Choose prayers')),
               ),
               for (final a in d.acts)
                 CheckboxListTile(
@@ -148,15 +149,15 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text(Ar.cancel)),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text(Ar.confirm)),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(Ar.cancel)),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(Ar.confirm)),
           ],
         ),
       ),
     );
     if (ok != true || chosen.isEmpty || child == null || !mounted) return;
     await guard(context, () => Api.instance.rpc('set_activities_paused', {'p_activity_ids': chosen.toList(), 'p_child': child, 'p_paused': pause}),
-        success: pause ? 'تم الإيقاف المؤقت دون أي خصم' : 'تم الاستئناف');
+        success: pause ? tr('تم الإيقاف المؤقت دون أي خصم', 'Paused without any deduction') : tr('تم الاستئناف', 'Resumed'));
     _key.currentState?.reload();
   }
 }
@@ -259,7 +260,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               tooltip: Ar.archive,
               icon: const Icon(Icons.archive_outlined),
               onPressed: () async {
-                if (!await confirmDialog(context, Ar.archive, 'سيختفي النشاط من القوائم، ويبقى سجله ونجومه كما هي.')) return;
+                if (!await confirmDialog(context, Ar.archive, tr('سيختفي النشاط من القوائم، ويبقى سجله ونجومه كما هي.', 'The activity will disappear from the lists; its history and stars stay as they are.'))) return;
                 if (!context.mounted) return;
                 final ok = await guard(context, () async {
                   await Api.instance.rpc('archive_activity', {'p_id': a!['id']});
@@ -273,14 +274,14 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
       body: Form(
         key: _form,
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          TextFormField(controller: name, decoration: const InputDecoration(labelText: 'اسم النشاط'),
+          TextFormField(controller: name, decoration: InputDecoration(labelText: tr('اسم النشاط', 'Activity name')),
               validator: (v) => (v ?? '').trim().isEmpty ? Ar.required : null),
           const SizedBox(height: 12),
-          TextFormField(controller: desc, maxLines: 2, decoration: const InputDecoration(labelText: 'تعليمات للطفل (اختياري)')),
+          TextFormField(controller: desc, maxLines: 2, decoration: InputDecoration(labelText: tr('تعليمات للطفل (اختياري)', 'Instructions for the child (optional)'))),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: category,
-            decoration: const InputDecoration(labelText: Ar.category),
+            decoration: InputDecoration(labelText: Ar.category),
             items: [for (final c in widget.categories) DropdownMenuItem(value: c['id'] as String, child: Text(c['name'] as String))],
             onChanged: (v) => setState(() => category = v!),
           ),
@@ -293,7 +294,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: kind,
-            decoration: const InputDecoration(labelText: Ar.activityType),
+            decoration: InputDecoration(labelText: Ar.activityType),
             items: [
               for (final e in Ar.kinds.entries)
                 if (e.key != 'bonus' || kind == 'bonus') DropdownMenuItem(value: e.key, child: Text(e.value)),
@@ -318,7 +319,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                 controller: points,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(labelText: Ar.defaultPoints),
+                decoration: InputDecoration(labelText: Ar.defaultPoints),
                 validator: (v) => int.tryParse(v ?? '') == null ? Ar.required : null,
               ),
             ),
@@ -338,11 +339,11 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
             TextFormField(
               controller: target,
               keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: kind == 'duration' ? 'المدة المطلوبة (دقائق)' : 'الكمية المطلوبة'),
+              decoration: InputDecoration(labelText: kind == 'duration' ? tr('المدة المطلوبة (دقائق)', 'Required duration (minutes)') : tr('الكمية المطلوبة', 'Required quantity')),
             ),
           ],
           if (kind == 'evaluated') ...[
-            const SectionTitle('نجوم كل تقييم'),
+            SectionTitle(tr('نجوم كل تقييم', 'Stars per rating')),
             for (final e in Ar.ratings.entries)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -350,19 +351,19 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: InputDecoration(labelText: e.value)),
               ),
           ],
-          SwitchListTile(value: approval, onChanged: (v) => setState(() => approval = v), title: const Text(Ar.needsApproval),
-              subtitle: approval ? null : const Text('سيحصل الطفل على النجوم فور الإرسال')),
-          SwitchListTile(value: schoolOnly, onChanged: (v) => setState(() => schoolOnly = v), title: const Text(Ar.schoolDaysOnly),
-              subtitle: const Text('يتوقف تلقائياً في عطلة نهاية الأسبوع والإجازات')),
-          SwitchListTile(value: assisted, onChanged: (v) => setState(() => assisted = v), title: const Text(Ar.parentAssisted),
-              subtitle: const Text('مناسب للأطفال الصغار: يقوم به الطفل مع ولي الأمر')),
+          SwitchListTile(value: approval, onChanged: (v) => setState(() => approval = v), title: Text(Ar.needsApproval),
+              subtitle: approval ? null : Text(tr('سيحصل الطفل على النجوم فور الإرسال', 'The child gets the stars as soon as they submit'))),
+          SwitchListTile(value: schoolOnly, onChanged: (v) => setState(() => schoolOnly = v), title: Text(Ar.schoolDaysOnly),
+              subtitle: Text(tr('يتوقف تلقائياً في عطلة نهاية الأسبوع والإجازات', 'Pauses automatically at weekends and on holidays'))),
+          SwitchListTile(value: assisted, onChanged: (v) => setState(() => assisted = v), title: Text(Ar.parentAssisted),
+              subtitle: Text(tr('مناسب للأطفال الصغار: يقوم به الطفل مع ولي الأمر', 'Good for young children: done together with a parent'))),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: TextField(controller: freqLabel, maxLength: 40,
-                decoration: const InputDecoration(labelText: Ar.frequencyLabel, hintText: 'مثال: لكل اختبار، أسبوعي')),
+                decoration: InputDecoration(labelText: Ar.frequencyLabel, hintText: tr('مثال: لكل اختبار، أسبوعي', 'Example: per test, weekly'))),
           ),
-          SwitchListTile(value: active, onChanged: (v) => setState(() => active = v), title: const Text(Ar.active)),
-          const SectionTitle(Ar.pointsFor),
+          SwitchListTile(value: active, onChanged: (v) => setState(() => active = v), title: Text(Ar.active)),
+          SectionTitle(Ar.pointsFor),
           for (final k in kids)
             Card(
               margin: const EdgeInsets.only(bottom: 8),
@@ -381,19 +382,19 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                         controller: assigned[k['id']],
                         keyboardType: TextInputType.number,
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        decoration: InputDecoration(isDense: true, hintText: points.text, labelText: 'نجوم'),
+                        decoration: InputDecoration(isDense: true, hintText: points.text, labelText: tr('نجوم', 'stars')),
                       ),
                     ),
                 ]),
               ),
             ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 4),
-            child: Text('اترك خانة النجوم فارغة لاستخدام القيمة الافتراضية. التعديلات تسري على الإنجازات الجديدة فقط ولا تغيّر السجل السابق.',
+            child: Text(tr('اترك خانة النجوم فارغة لاستخدام القيمة الافتراضية. التعديلات تسري على الإنجازات الجديدة فقط ولا تغيّر السجل السابق.', 'Leave the stars field empty to use the default. Changes apply to new completions only and do not change past history.'),
                 style: TextStyle(fontSize: 12)),
           ),
           const SizedBox(height: 20),
-          FilledButton(onPressed: busy ? null : _save, child: const Text(Ar.save)),
+          FilledButton(onPressed: busy ? null : _save, child: Text(Ar.save)),
         ]),
       ),
     );

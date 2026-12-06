@@ -7,6 +7,7 @@ import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../core/reminders.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import 'parent_activities.dart';
@@ -15,6 +16,7 @@ import 'parent_children.dart';
 import 'parent_reports.dart';
 import 'parent_rewards.dart';
 import 'parent_settings.dart';
+import '../../l10n/lang.dart';
 
 /// Family-wide data used by several parent screens.
 class FamilyData extends ChangeNotifier {
@@ -63,6 +65,7 @@ class _ParentShellState extends ConsumerState<ParentShell> {
   void initState() {
     super.initState();
     timer = Timer.periodic(const Duration(seconds: 60), (_) => ref.read(familyProvider).refresh());
+    Reminders.syncParent();
   }
 
   @override
@@ -86,7 +89,7 @@ class _ParentShellState extends ConsumerState<ParentShell> {
       const ApprovalsScreen(),
       const RewardsAdminScreen(),
     ];
-    const drawerItems = [
+    final drawerItems = [
       (Icons.dashboard_outlined, Ar.navDashboard), (Icons.groups_outlined, Ar.navChildren),
       (Icons.checklist, Ar.navActivities), (Icons.fact_check_outlined, Ar.navApprovals),
       (Icons.card_giftcard, Ar.navParentRewards), (Icons.bar_chart, Ar.navReports), (Icons.settings_outlined, Ar.navSettings),
@@ -123,15 +126,15 @@ class _ParentShellState extends ConsumerState<ParentShell> {
           if (session.parkedChildDevice)
             ListTile(
               leading: const Icon(Icons.child_care),
-              title: const Text('الخروج من وضع ولي الأمر'),
+              title: Text(tr('الخروج من وضع ولي الأمر', 'Leave parent mode')),
               onTap: () => ref.read(sessionProvider.notifier).exitParentMode(),
             )
           else
             ListTile(
               leading: const Icon(Icons.logout),
-              title: const Text(Ar.logout),
+              title: Text(Ar.logout),
               onTap: () async {
-                if (await confirmDialog(context, Ar.logout, 'هل تريد تسجيل الخروج من هذا الجهاز؟')) {
+                if (await confirmDialog(context, Ar.logout, tr('هل تريد تسجيل الخروج من هذا الجهاز؟', 'Do you want to sign out from this device?'))) {
                   ref.read(sessionProvider.notifier).signOut();
                 }
               },
@@ -141,8 +144,8 @@ class _ParentShellState extends ConsumerState<ParentShell> {
       body: Column(children: [
         if (session.parkedChildDevice)
           MaterialBanner(
-            content: const Text('أنت في وضع ولي الأمر على جهاز طفل.'),
-            actions: [TextButton(onPressed: () => ref.read(sessionProvider.notifier).exitParentMode(), child: const Text('خروج'))],
+            content: Text(tr('أنت في وضع ولي الأمر على جهاز طفل.', 'You are in parent mode on a child\'s device.')),
+            actions: [TextButton(onPressed: () => ref.read(sessionProvider.notifier).exitParentMode(), child: Text(tr('خروج', 'Exit')))],
           ),
         Expanded(child: IndexedStack(index: tab, children: pages)),
       ]),
@@ -150,14 +153,14 @@ class _ParentShellState extends ConsumerState<ParentShell> {
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => tab = i),
         destinations: [
-          const NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: Ar.navDashboard),
-          const NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: Ar.navChildren),
-          const NavigationDestination(icon: Icon(Icons.checklist), label: Ar.navActivities),
+          NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: Ar.navDashboard),
+          NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: Ar.navChildren),
+          NavigationDestination(icon: Icon(Icons.checklist), label: Ar.navActivities),
           NavigationDestination(
             icon: Badge(isLabelVisible: pendingCount > 0, label: Text('$pendingCount'), child: const Icon(Icons.fact_check_outlined)),
             label: Ar.navApprovals,
           ),
-          const NavigationDestination(icon: Icon(Icons.card_giftcard_outlined), selectedIcon: Icon(Icons.card_giftcard), label: Ar.navParentRewards),
+          NavigationDestination(icon: Icon(Icons.card_giftcard_outlined), selectedIcon: Icon(Icons.card_giftcard), label: Ar.navParentRewards),
         ],
       ),
     );
@@ -204,8 +207,8 @@ class Dashboard extends ConsumerWidget {
               ),
             ),
           ),
-        SectionTitle(Ar.navChildren, trailing: TextButton(onPressed: () => onTab(1), child: const Text('إدارة'))),
-        if (kids.isEmpty) const EmptyView(text: 'أضف أطفالك من صفحة الأبناء'),
+        SectionTitle(Ar.navChildren, trailing: TextButton(onPressed: () => onTab(1), child: Text(tr('إدارة', 'Manage')))),
+        if (kids.isEmpty) EmptyView(text: tr('أضف أطفالك من صفحة الأبناء', 'Add your children from the Children page')),
         for (final c in kids)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -220,7 +223,7 @@ class Dashboard extends ConsumerWidget {
                       Text((c['nickname'] ?? c['name']) as String, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
                       const SizedBox(height: 2),
                       StarCount(asInt(c['available']), size: 15),
-                      Text('اليوم: ${c['approved_today']}/${c['scheduled_today']}  •  بانتظار: ${c['pending']}',
+                      Text(tr('اليوم: ${c['approved_today']}/${c['scheduled_today']}  •  بانتظار: ${c['pending']}', 'Today: ${c['approved_today']}/${c['scheduled_today']}  •  Waiting: ${c['pending']}'),
                           style: Theme.of(context).textTheme.bodySmall),
                     ]),
                   ),
@@ -238,7 +241,7 @@ class Dashboard extends ConsumerWidget {
               ),
             ),
           ),
-        const SectionTitle(Ar.recentActivity),
+        SectionTitle(Ar.recentActivity),
         for (final t in List<Map<String, dynamic>>.from(((d['recent'] ?? []) as List).map((e) => Map<String, dynamic>.from(e as Map))))
           ListTile(
             dense: true,
@@ -298,10 +301,10 @@ class _QuickRecordSheetState extends State<QuickRecordSheet> {
                 padding: const EdgeInsets.only(top: 8),
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.done_all),
-                  label: Text('الموافقة على ${pendingIds.length} طلب معلق'),
+                  label: Text(tr('الموافقة على ${pendingIds.length} طلب معلق', 'Approve ${pendingIds.length} pending requests')),
                   onPressed: busy ? null : () async {
                     setState(() => busy = true);
-                    await guard(context, () => Api.instance.rpc('approve_submissions', {'p_ids': pendingIds}), success: 'تمت الموافقة');
+                    await guard(context, () => Api.instance.rpc('approve_submissions', {'p_ids': pendingIds}), success: tr('تمت الموافقة', 'Approved'));
                     if (context.mounted) Navigator.pop(context, true);
                   },
                 ),
@@ -309,7 +312,7 @@ class _QuickRecordSheetState extends State<QuickRecordSheet> {
             const SizedBox(height: 8),
             Flexible(
               child: acts.isEmpty
-                  ? const EmptyView(text: 'لا توجد أنشطة متبقية اليوم')
+                  ? EmptyView(text: tr('لا توجد أنشطة متبقية اليوم', 'No activities left today'))
                   : ListView(shrinkWrap: true, children: [
                       for (final a in acts)
                         CheckboxListTile(
@@ -335,11 +338,11 @@ class _QuickRecordSheetState extends State<QuickRecordSheet> {
                         if (r != null) n++;
                       }
                       if (context.mounted) {
-                        toast(context, 'تم تسجيل $n نشاط');
+                        toast(context, tr('تم تسجيل $n نشاط', '$n activities recorded'));
                         Navigator.pop(context, true);
                       }
                     },
-              child: Text('تسجيل ${selected.length} نشاط'),
+              child: Text(tr('تسجيل ${selected.length} نشاط', 'Record ${selected.length} activities')),
             ),
           ]),
         );
@@ -352,7 +355,7 @@ class ParentNotifications extends ConsumerWidget {
   const ParentNotifications({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-        appBar: AppBar(title: const Text(Ar.notificationsTitle)),
+        appBar: AppBar(title: Text(Ar.notificationsTitle)),
         body: Loader<List<Map<String, dynamic>>>(
           load: () async {
             final uid = Api.instance.client.auth.currentUser!.id;

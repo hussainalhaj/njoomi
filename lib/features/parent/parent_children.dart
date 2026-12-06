@@ -13,6 +13,7 @@ import '../child/child_account.dart' show TxTile;
 import '../child/child_tasks.dart' show activityStatus;
 import 'parent_shell.dart';
 import 'setup_wizard.dart' show ChildForm;
+import '../../l10n/lang.dart';
 
 class ChildrenScreen extends ConsumerWidget {
   const ChildrenScreen({super.key});
@@ -24,12 +25,12 @@ class ChildrenScreen extends ConsumerWidget {
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'add-child',
         icon: const Icon(Icons.person_add_alt_1),
-        label: const Text(Ar.addChild),
+        label: Text(Ar.addChild),
         onPressed: () async {
           final k = await showModalBottomSheet<Map<String, dynamic>>(context: context, isScrollControlled: true, useSafeArea: true,
               builder: (_) => ChildForm(index: fam.children.length));
           if (k == null || !context.mounted) return;
-          await guard(context, () => Api.instance.rpc('create_child', {'p_data': k}), success: 'تمت الإضافة');
+          await guard(context, () => Api.instance.rpc('create_child', {'p_data': k}), success: tr('تمت الإضافة', 'Added'));
           fam.refresh();
         },
       ),
@@ -48,7 +49,7 @@ class ChildrenScreen extends ConsumerWidget {
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChildDetailScreen(childId: c['id'] as String))),
               ),
             ),
-          if (fam.children.isEmpty) const EmptyView(text: 'لا يوجد أبناء بعد'),
+          if (fam.children.isEmpty) EmptyView(text: tr('لا يوجد أبناء بعد', 'No children yet')),
         ]),
       ),
     );
@@ -108,11 +109,11 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
         actions: [
           PopupMenuButton<String>(
             onSelected: (v) => _menu(v, child),
-            itemBuilder: (_) => const [
+            itemBuilder: (_) => [
               PopupMenuItem(value: 'edit', child: Text(Ar.edit)),
               PopupMenuItem(value: 'pin', child: Text(Ar.childPin)),
               PopupMenuItem(value: 'devices', child: Text(Ar.devices)),
-              PopupMenuItem(value: 'archive', child: Text('أرشفة الطفل')),
+              PopupMenuItem(value: 'archive', child: Text(tr('أرشفة الطفل', 'Archive child'))),
             ],
           ),
         ],
@@ -143,7 +144,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     StarCount(asInt(d.summary['available']), size: 26),
-                    if (asInt(d.summary['reserved']) > 0) Text('محجوز: ${fmtStars(d.summary['reserved'])}'),
+                    if (asInt(d.summary['reserved']) > 0) Text(tr('محجوز: ${fmtStars(d.summary['reserved'])}', 'Held: ${fmtStars(d.summary['reserved'])}')),
                     Text('${Ar.lifetimeStars}: ${fmtNum(d.summary['lifetime_earned'])}', style: Theme.of(context).textTheme.bodySmall),
                     Text('${Ar.interfaceMode}: ${_modeLabel(c['ui_mode'] as String?)}', style: Theme.of(context).textTheme.bodySmall),
                   ]),
@@ -151,11 +152,11 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
               ]),
               const SizedBox(height: 16),
               Wrap(spacing: 8, runSpacing: 8, children: [
-                ActionChip(avatar: const Icon(Icons.add_circle_outline), label: const Text(Ar.addStars), onPressed: () => _manual(true)),
-                ActionChip(avatar: const Icon(Icons.remove_circle_outline), label: const Text(Ar.deductStars), onPressed: () => _manual(false)),
-                ActionChip(avatar: const Icon(Icons.favorite_border), label: const Text(Ar.behaviorEval), onPressed: () => _behavior(acts)),
+                ActionChip(avatar: const Icon(Icons.add_circle_outline), label: Text(Ar.addStars), onPressed: () => _manual(true)),
+                ActionChip(avatar: const Icon(Icons.remove_circle_outline), label: Text(Ar.deductStars), onPressed: () => _manual(false)),
+                ActionChip(avatar: const Icon(Icons.favorite_border), label: Text(Ar.behaviorEval), onPressed: () => _behavior(acts)),
               ]),
-              SectionTitle('الأنشطة', trailing: TextButton.icon(
+              SectionTitle(tr('الأنشطة', 'Activities'), trailing: TextButton.icon(
                 icon: const Icon(Icons.calendar_month, size: 18),
                 label: Text(dayLabel(date, today: fam.today)),
                 onPressed: () async {
@@ -169,12 +170,12 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
                 },
               )),
               if (acts.isEmpty) ...[
-                const EmptyView(text: 'لا توجد أنشطة مجدولة في هذا اليوم'),
+                EmptyView(text: tr('لا توجد أنشطة مجدولة في هذا اليوم', 'No activities scheduled on this day')),
                 Center(
                   child: FilledButton.icon(
                     key: const Key('assign-tasks'),
                     icon: const Icon(Icons.playlist_add_check),
-                    label: const Text('تعيين مهام لهذا الطفل'),
+                    label: Text(tr('تعيين مهام لهذا الطفل', 'Assign tasks to this child')),
                     onPressed: () async {
                       final n = await showModalBottomSheet<int>(
                         context: context,
@@ -183,7 +184,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
                         builder: (_) => AssignTasksSheet(childId: widget.childId),
                       );
                       if (n != null && n > 0 && mounted) {
-                        toast(context, 'تم تعيين $n مهمة');
+                        toast(context, tr('تم تعيين $n مهمة', '$n tasks assigned'));
                         _key.currentState?.reload();
                       }
                     },
@@ -192,7 +193,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
                 const SizedBox(height: 12),
               ],
               for (final a in acts) _activityRow(a),
-              const SectionTitle(Ar.pointsHistory),
+              SectionTitle(Ar.pointsHistory),
               if (d.tx.isEmpty) const EmptyView(),
               for (final t in d.tx)
                 TxTile(
@@ -228,7 +229,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
             switch (v) {
               case 'record':
                 await _do(() => api.rpc('record_activity', {'p_child': cid, 'p_activity': a['id'], 'p_idem': newIdempotencyKey(),
-                    'p_local_date': date, 'p_details': {}}), 'تم التسجيل');
+                    'p_local_date': date, 'p_details': {}}), tr('تم التسجيل', 'Recorded'));
               case 'mosque':
                 await _mosque(a);
               case 'excuse':
@@ -240,13 +241,13 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
             }
           },
           itemBuilder: (_) => [
-            if (canRecord) const PopupMenuItem(value: 'record', child: Text('تسجيل كمنجز')),
-            if (a['is_mosque_bonus'] == true) const PopupMenuItem(value: 'mosque', child: Text('تسجيل صلاة في المسجد')),
+            if (canRecord) PopupMenuItem(value: 'record', child: Text(tr('تسجيل كمنجز', 'Mark as done'))),
+            if (a['is_mosque_bonus'] == true) PopupMenuItem(value: 'mosque', child: Text(tr('تسجيل صلاة في المسجد', 'Record a prayer at the mosque'))),
             if (a['day_status'] == null) ...[
-              const PopupMenuItem(value: 'excuse', child: Text('معذور')),
-              const PopupMenuItem(value: 'not_required', child: Text(Ar.stNotRequired)),
+              PopupMenuItem(value: 'excuse', child: Text(tr('معذور', 'Excused'))),
+              PopupMenuItem(value: 'not_required', child: Text(Ar.stNotRequired)),
             ] else
-              const PopupMenuItem(value: 'clear', child: Text('إلغاء حالة العذر')),
+              PopupMenuItem(value: 'clear', child: Text(tr('إلغاء حالة العذر', 'Remove excuse'))),
           ],
         ),
       ),
@@ -261,7 +262,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
     if (!mounted) return;
     final pid = await showDialog<String>(
       context: context,
-      builder: (c) => SimpleDialog(title: const Text(Ar.whichPrayer), children: [
+      builder: (c) => SimpleDialog(title: Text(Ar.whichPrayer), children: [
         for (final p in prayers)
           SimpleDialogOption(
             onPressed: used.contains(p['id']) ? null : () => Navigator.pop(c, p['id'] as String),
@@ -271,7 +272,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
     );
     if (pid == null) return;
     await _do(() => api.rpc('record_activity', {'p_child': cid, 'p_activity': mosque['id'], 'p_idem': newIdempotencyKey(),
-        'p_local_date': date, 'p_details': {'prayer_activity_id': pid}}), 'تم التسجيل');
+        'p_local_date': date, 'p_details': {'prayer_activity_id': pid}}), tr('تم التسجيل', 'Recorded'));
   }
 
   Future<void> _manual(bool add) async {
@@ -283,39 +284,39 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
         title: Text(add ? Ar.addStars : Ar.deductStars),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: amount, autofocus: true, keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: const InputDecoration(labelText: 'عدد النجوم')),
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: InputDecoration(labelText: tr('عدد النجوم', 'Number of stars'))),
           const SizedBox(height: 10),
-          TextField(controller: reason, decoration: const InputDecoration(labelText: '${Ar.reason} (إلزامي)')),
-          if (!add) const Padding(padding: EdgeInsets.only(top: 8),
-              child: Text('للتصحيح فقط. لا يمكن أن يصبح الرصيد المتاح سالباً.', style: TextStyle(fontSize: 12))),
+          TextField(controller: reason, decoration: InputDecoration(labelText: tr('${Ar.reason} (إلزامي)', '${Ar.reason} (required)'))),
+          if (!add) Padding(padding: EdgeInsets.only(top: 8),
+              child: Text(tr('للتصحيح فقط. لا يمكن أن يصبح الرصيد المتاح سالباً.', 'For corrections only. The available balance cannot go below zero.'), style: TextStyle(fontSize: 12))),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text(Ar.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text(Ar.confirm)),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(Ar.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(Ar.confirm)),
         ],
       ),
     );
     final n = int.tryParse(amount.text) ?? 0;
     if (ok != true || n <= 0) return;
     await _do(() => api.rpc('grant_manual_points', {'p_child': cid, 'p_amount': add ? n : -n, 'p_reason': reason.text, 'p_idem': newIdempotencyKey()}),
-        'تم التسجيل');
+        tr('تم التسجيل', 'Recorded'));
   }
 
   Future<void> _reverse(Map<String, dynamic> t) async {
     final reason = await promptText(context, '${Ar.reverse}: ${t['description']}');
     if (reason == null) return;
-    await _do(() => api.rpc('reverse_transaction', {'p_tx': t['id'], 'p_reason': reason}), 'تم التصحيح');
+    await _do(() => api.rpc('reverse_transaction', {'p_tx': t['id'], 'p_reason': reason}), tr('تم التصحيح', 'Corrected'));
   }
 
   Future<void> _behavior(List<Map<String, dynamic>> acts) async {
     final evalActs = acts.where((a) => a['kind'] == 'evaluated').toList();
     if (evalActs.isEmpty) {
-      toast(context, 'لا يوجد نشاط تقييم سلوك مُسند لهذا الطفل في هذا اليوم', error: true);
+      toast(context, tr('لا يوجد نشاط تقييم سلوك مُسند لهذا الطفل في هذا اليوم', 'No behaviour rating activity is assigned to this child on this day'), error: true);
       return;
     }
     final a = evalActs.first;
     if (asInt(a['approved']) > 0) {
-      toast(context, 'تم تقييم هذا اليوم بالفعل');
+      toast(context, tr('تم تقييم هذا اليوم بالفعل', 'This day has already been rated'));
       return;
     }
     final r = await showModalBottomSheet<(String, List<String>, String)>(
@@ -324,17 +325,17 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
     );
     if (r == null) return;
     await _do(() => api.rpc('evaluate_behavior', {'p_child': cid, 'p_activity': a['id'], 'p_idem': newIdempotencyKey(),
-        'p_rating': r.$1, 'p_categories': r.$2, 'p_note': r.$3.isEmpty ? null : r.$3, 'p_local_date': date}), 'تم حفظ التقييم');
+        'p_rating': r.$1, 'p_categories': r.$2, 'p_note': r.$3.isEmpty ? null : r.$3, 'p_local_date': date}), tr('تم حفظ التقييم', 'Rating saved'));
   }
 
   Future<void> _photo(Map<String, dynamic> c) async {
     final src = await showModalBottomSheet<ImageSource?>(
       context: context,
       builder: (s) => SafeArea(child: Wrap(children: [
-        ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('من المعرض'), onTap: () => Navigator.pop(s, ImageSource.gallery)),
-        ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('التقاط صورة'), onTap: () => Navigator.pop(s, ImageSource.camera)),
+        ListTile(leading: const Icon(Icons.photo_library_outlined), title: Text(tr('من المعرض', 'From gallery')), onTap: () => Navigator.pop(s, ImageSource.gallery)),
+        ListTile(leading: const Icon(Icons.photo_camera_outlined), title: Text(tr('التقاط صورة', 'Take a photo')), onTap: () => Navigator.pop(s, ImageSource.camera)),
         if (c['photo_path'] != null)
-          ListTile(leading: const Icon(Icons.face), title: const Text('استخدام الشخصية الكرتونية بدلاً من الصورة'),
+          ListTile(leading: const Icon(Icons.face), title: Text(tr('استخدام الشخصية الكرتونية بدلاً من الصورة', 'Use the cartoon character instead of a photo')),
               onTap: () => Navigator.pop(s, null)),
       ])),
     );
@@ -355,7 +356,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
       final path = await Media.upload('$fid/children/$cid', bytes);
       await api.rpc('update_child', {'p_child': cid, 'p_patch': {'photo_path': path}});
       if (old != null) await Media.remove([old]);
-    }, 'تم تحديث الصورة');
+    }, tr('تم تحديث الصورة', 'Photo updated'));
   }
 
   Future<void> _menu(String v, Map<String, dynamic>? c) async {
@@ -364,18 +365,18 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
       case 'edit':
         final data = await showModalBottomSheet<Map<String, dynamic>>(context: context, isScrollControlled: true, useSafeArea: true,
             builder: (_) => ChildForm(initial: c, extended: true));
-        if (data != null) await _do(() => api.rpc('update_child', {'p_child': cid, 'p_patch': data}), 'تم الحفظ');
+        if (data != null) await _do(() => api.rpc('update_child', {'p_child': cid, 'p_patch': data}), tr('تم الحفظ', 'Saved'));
       case 'pin':
-        final pin = await promptText(context, Ar.childPin, label: '4 إلى 6 أرقام (اتركه فارغاً لإزالة الرمز)',
+        final pin = await promptText(context, Ar.childPin, label: tr('4 إلى 6 أرقام (اتركه فارغاً لإزالة الرمز)', '4 to 6 digits (leave empty to remove the PIN)'),
             requiredField: false, keyboard: TextInputType.number);
         if (pin == null) return;
         await _do(() => api.rpc('set_child_pin', {'p_child': cid, 'p_pin': pin.isEmpty ? null : pin}),
-            pin.isEmpty ? 'أُزيل الرمز' : 'تم حفظ الرمز');
+            pin.isEmpty ? tr('أُزيل الرمز', 'PIN removed') : tr('تم حفظ الرمز', 'PIN saved'));
       case 'devices':
         if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => DevicesScreen(initialChild: cid)));
       case 'archive':
-        if (!await confirmDialog(context, 'أرشفة الطفل',
-            'سيُخفى الطفل ويُلغى وصول أجهزته. تبقى بياناته وسجله محفوظة ويمكن تصديرها.', destructive: true)) return;
+        if (!await confirmDialog(context, tr('أرشفة الطفل', 'Archive child'),
+            tr('سيُخفى الطفل ويُلغى وصول أجهزته. تبقى بياناته وسجله محفوظة ويمكن تصديرها.', 'The child will be hidden and their devices lose access. Their data and history are kept and can be exported.'), destructive: true)) return;
         await _do(() => api.rpc('update_child', {'p_child': cid, 'p_patch': {'status': 'archived'}}));
         if (mounted) Navigator.pop(context);
     }
@@ -405,9 +406,9 @@ class _BehaviorSheetState extends State<BehaviorSheet> {
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(20), children: [
-          const Text(Ar.behaviorEval, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          Text(Ar.behaviorEval, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          const Text('تقييم داعم وإيجابي. لا يتم خصم أي نجوم سابقة.'),
+          Text(tr('تقييم داعم وإيجابي. لا يتم خصم أي نجوم سابقة.', 'A supportive, positive rating. No earlier stars are deducted.')),
           const SizedBox(height: 12),
           for (final e in Ar.ratings.entries)
             RadioListTile<String>(
@@ -423,11 +424,11 @@ class _BehaviorSheetState extends State<BehaviorSheet> {
               FilterChip(label: Text(c), selected: cats.contains(c), onSelected: (v) => setState(() => v ? cats.add(c) : cats.remove(c))),
           ]),
           const SizedBox(height: 12),
-          TextField(controller: note, decoration: const InputDecoration(labelText: 'كلمة تشجيع للطفل (اختياري)')),
+          TextField(controller: note, decoration: InputDecoration(labelText: tr('كلمة تشجيع للطفل (اختياري)', 'A word of encouragement for the child (optional)'))),
           const SizedBox(height: 16),
           FilledButton(
             onPressed: rating == null ? null : () => Navigator.pop(context, (rating!, cats.toList(), note.text.trim())),
-            child: const Text(Ar.save),
+            child: Text(Ar.save),
           ),
         ]),
       );
@@ -451,9 +452,9 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setS) => AlertDialog(
-          title: const Text('لمن هذا الجهاز؟'),
+          title: Text(tr('لمن هذا الجهاز؟', 'Who is this device for?')),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('اختر طفلاً واحداً لجهازه الخاص، أو عدة أطفال لجهاز عائلي مشترك.'),
+            Text(tr('اختر طفلاً واحداً لجهازه الخاص، أو عدة أطفال لجهاز عائلي مشترك.', 'Choose one child for their own device, or several children for a shared family device.')),
             for (final k in kids)
               CheckboxListTile(
                 value: sel.contains(k['id']),
@@ -462,8 +463,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
               ),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text(Ar.cancel)),
-            FilledButton(onPressed: sel.isEmpty ? null : () => Navigator.pop(c, sel), child: const Text(Ar.newPairingCode)),
+            TextButton(onPressed: () => Navigator.pop(c), child: Text(Ar.cancel)),
+            FilledButton(onPressed: sel.isEmpty ? null : () => Navigator.pop(c, sel), child: Text(Ar.newPairingCode)),
           ],
         ),
       ),
@@ -475,16 +476,16 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
     await showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text(Ar.pairingCode),
+        title: Text(Ar.pairingCode),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           SelectableText(r['code'] as String, textDirection: TextDirection.ltr,
               style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800, letterSpacing: 6)),
           const SizedBox(height: 8),
           Text(Ar.codeValid('${exp.hour.toString().padLeft(2, '0')}:${exp.minute.toString().padLeft(2, '0')}')),
           const SizedBox(height: 8),
-          const Text('على جهاز الطفل: افتح نجومي ← جهاز طفل ← أدخل الرمز.', textAlign: TextAlign.center),
+          Text(tr('على جهاز الطفل: افتح نجومي ← جهاز طفل ← أدخل الرمز.', 'On the child\'s device: open NJOOMI → Child → enter the code.'), textAlign: TextAlign.center),
         ]),
-        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text(Ar.done))],
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(Ar.done))],
       ),
     );
     _key.currentState?.reload();
@@ -494,8 +495,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
   Widget build(BuildContext context) {
     final fam = ref.watch(familyProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text(Ar.devices)),
-      floatingActionButton: FloatingActionButton.extended(onPressed: _newCode, icon: const Icon(Icons.qr_code_2), label: const Text(Ar.newPairingCode)),
+      appBar: AppBar(title: Text(Ar.devices)),
+      floatingActionButton: FloatingActionButton.extended(onPressed: _newCode, icon: const Icon(Icons.qr_code_2), label: Text(Ar.newPairingCode)),
       body: Loader<List<Map<String, dynamic>>>(
         key: _key,
         load: () => Api.instance.select('child_devices', order: 'created_at', limit: 200),
@@ -504,23 +505,23 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
           for (final r in rows.where((r) => r['revoked_at'] == null)) {
             byUser.putIfAbsent(r['user_id'] as String, () => []).add(r);
           }
-          if (byUser.isEmpty) return const EmptyView(text: 'لا توجد أجهزة مرتبطة', icon: Icons.phonelink_off);
+          if (byUser.isEmpty) return EmptyView(text: tr('لا توجد أجهزة مرتبطة', 'No linked devices'), icon: Icons.phonelink_off);
           return ListView(padding: const EdgeInsets.all(16), children: [
             for (final e in byUser.entries)
               Card(
                 margin: const EdgeInsets.only(bottom: 10),
                 child: ListTile(
                   leading: Icon(e.value.length > 1 ? Icons.tablet_android : Icons.phone_android),
-                  title: Text(e.value.map((d) => fam.childName(d['child_id'] as String?)).join('، ')),
-                  subtitle: Text('${e.value.first['device_label'] ?? 'جهاز'} • آخر استخدام: ${timeLabel(e.value.first['last_seen_at'] ?? e.value.first['created_at'])}'),
+                  title: Text(e.value.map((d) => fam.childName(d['child_id'] as String?)).join(tr('، ', ', '))),
+                  subtitle: Text(tr('${e.value.first['device_label'] ?? 'جهاز'} • آخر استخدام: ${timeLabel(e.value.first['last_seen_at'] ?? e.value.first['created_at'])}', '${e.value.first['device_label'] ?? 'Device'} • Last used: ${timeLabel(e.value.first['last_seen_at'] ?? e.value.first['created_at'])}')),
                   trailing: TextButton(
                     onPressed: () async {
-                      if (!await confirmDialog(context, Ar.revoke, 'سيفقد هذا الجهاز الوصول فوراً.', destructive: true)) return;
+                      if (!await confirmDialog(context, Ar.revoke, tr('سيفقد هذا الجهاز الوصول فوراً.', 'This device will lose access immediately.'), destructive: true)) return;
                       if (!context.mounted) return;
-                      await guard(context, () => Api.instance.rpc('revoke_device', {'p_user': e.key}), success: 'تم إلغاء الوصول');
+                      await guard(context, () => Api.instance.rpc('revoke_device', {'p_user': e.key}), success: tr('تم إلغاء الوصول', 'Access removed'));
                       reload();
                     },
-                    child: const Text(Ar.revoke, style: TextStyle(color: Brand.danger)),
+                    child: Text(Ar.revoke, style: TextStyle(color: Brand.danger)),
                   ),
                 ),
               ),
@@ -574,18 +575,18 @@ class _AssignTasksSheetState extends State<AssignTasksSheet> {
             final (acts, cats) = data;
             final groups = <String, List<Map<String, dynamic>>>{};
             for (final a in acts) {
-              groups.putIfAbsent(cats[a['category_id']] ?? 'أخرى', () => []).add(a);
+              groups.putIfAbsent(cats[a['category_id']] ?? tr('أخرى', 'Other'), () => []).add(a);
             }
             return Column(children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
                 child: Row(children: [
-                  const Expanded(child: Text('اختر المهام', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
-                  Text('${_chosen.length} مختارة'),
+                  Expanded(child: Text(tr('اختر المهام', 'Choose tasks'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+                  Text(tr('${_chosen.length} مختارة', '${_chosen.length} selected')),
                 ]),
               ),
               if (acts.isEmpty)
-                const Expanded(child: EmptyView(text: 'لا توجد مهام في العائلة بعد. أضفها من شاشة الأنشطة.'))
+                Expanded(child: EmptyView(text: tr('لا توجد مهام في العائلة بعد. أضفها من شاشة الأنشطة.', 'There are no tasks in the family yet. Add them from the Activities screen.')))
               else
                 Expanded(
                   child: ListView(controller: sc, padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), children: [
@@ -598,7 +599,7 @@ class _AssignTasksSheetState extends State<AssignTasksSheet> {
                           }
                         }),
                         title: Text(g.key, style: const TextStyle(fontWeight: FontWeight.w800)),
-                        subtitle: Text('${g.value.length} مهمة • اختيار الكل'),
+                        subtitle: Text(tr('${g.value.length} مهمة • اختيار الكل', '${g.value.length} tasks • select all')),
                       ),
                       for (final a in g.value)
                         CheckboxListTile(
@@ -621,7 +622,7 @@ class _AssignTasksSheetState extends State<AssignTasksSheet> {
                     width: double.infinity,
                     child: FilledButton(
                       onPressed: _busy || _chosen.isEmpty ? null : _save,
-                      child: Text(_chosen.isEmpty ? 'اختر مهمة واحدة على الأقل' : 'تعيين ${_chosen.length} مهمة'),
+                      child: Text(_chosen.isEmpty ? tr('اختر مهمة واحدة على الأقل', 'Choose at least one task') : tr('تعيين ${_chosen.length} مهمة', 'Assign ${_chosen.length} tasks')),
                     ),
                   ),
                 ),

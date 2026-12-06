@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import 'parent_shell.dart';
+import '../../l10n/lang.dart';
 
 /// Approval centre: activity completions (bulk) and reward requests.
 class ApprovalsScreen extends ConsumerStatefulWidget {
@@ -55,7 +56,7 @@ class _ApprovalsScreenState extends ConsumerState<ApprovalsScreen> {
     final body = DefaultTabController(
       length: 2,
       child: Column(children: [
-        const TabBar(tabs: [Tab(text: 'إنجاز الأنشطة'), Tab(text: 'طلبات المكافآت')]),
+        TabBar(tabs: [Tab(text: tr('إنجاز الأنشطة', 'Activity completions')), Tab(text: tr('طلبات المكافآت', 'Reward requests'))]),
         Expanded(
           child: Loader<_ApprovalData>(
             key: _loaderKey,
@@ -69,13 +70,13 @@ class _ApprovalsScreenState extends ConsumerState<ApprovalsScreen> {
       ]),
     );
     if (!widget.standalone) return body;
-    return Scaffold(appBar: AppBar(title: const Text(Ar.navApprovals)), body: body);
+    return Scaffold(appBar: AppBar(title: Text(Ar.navApprovals)), body: body);
   }
 
   Widget _submissions(BuildContext context, FamilyData fam, List<Map<String, dynamic>> subs) {
     if (subs.isEmpty) {
       return RefreshIndicator(onRefresh: _reload,
-          child: ListView(children: const [SizedBox(height: 100), EmptyView(text: 'لا توجد طلبات بانتظار الموافقة', icon: Icons.done_all)]));
+          child: ListView(children: [SizedBox(height: 100), EmptyView(text: tr('لا توجد طلبات بانتظار الموافقة', 'No requests waiting for approval'), icon: Icons.done_all)]));
     }
     final allSelected = selected.length == subs.length;
     return Column(children: [
@@ -89,9 +90,9 @@ class _ApprovalsScreenState extends ConsumerState<ApprovalsScreen> {
               if (v == true) selected.addAll(subs.map((s) => s['id'] as String));
             }),
           ),
-          const Text('تحديد الكل'),
+          Text(tr('تحديد الكل', 'Select all')),
           const Spacer(),
-          Text('${selected.length} محدد'),
+          Text(tr('${selected.length} محدد', '${selected.length} selected')),
         ]),
       ),
       Expanded(
@@ -105,10 +106,10 @@ class _ApprovalsScreenState extends ConsumerState<ApprovalsScreen> {
               final act = Map<String, dynamic>.from((s['activities'] ?? {}) as Map);
               final extra = [
                 if (s['duration_minutes'] != null) '${s['duration_minutes']} ${Ar.minutes}',
-                if (s['pages'] != null) '${s['pages']} صفحة',
+                if (s['pages'] != null) tr('${s['pages']} صفحة', '${s['pages']} pages'),
                 if (s['book_title'] != null) '«${s['book_title']}»',
                 if (s['quantity'] != null) '${Ar.quantity}: ${s['quantity']}',
-                if (s['source'] == 'offline') 'أُرسل بدون اتصال',
+                if (s['source'] == 'offline') tr('أُرسل بدون اتصال', 'Sent offline'),
               ].join(' • ');
               return Card(
                 margin: const EdgeInsets.only(top: 8),
@@ -141,7 +142,7 @@ class _ApprovalsScreenState extends ConsumerState<ApprovalsScreen> {
                 label: Text('${Ar.approve} (${selected.length})'),
                 onPressed: selected.isEmpty || busy
                     ? null
-                    : () => _act(() => Api.instance.rpc('approve_submissions', {'p_ids': selected.toList()}), 'تمت الموافقة'),
+                    : () => _act(() => Api.instance.rpc('approve_submissions', {'p_ids': selected.toList()}), tr('تمت الموافقة', 'Approved')),
               ),
             ),
             const SizedBox(width: 8),
@@ -150,12 +151,12 @@ class _ApprovalsScreenState extends ConsumerState<ApprovalsScreen> {
                 onPressed: selected.isEmpty || busy
                     ? null
                     : () async {
-                        final note = await promptText(context, Ar.returnForReview, label: 'ملاحظة للطفل', requiredField: false);
+                        final note = await promptText(context, Ar.returnForReview, label: tr('ملاحظة للطفل', 'Note for the child'), requiredField: false);
                         if (note == null) return;
                         await _act(() => Api.instance.rpc('review_submissions',
-                            {'p_ids': selected.toList(), 'p_action': 'return', 'p_note': note.isEmpty ? null : note}), 'أُعيد للمراجعة');
+                            {'p_ids': selected.toList(), 'p_action': 'return', 'p_note': note.isEmpty ? null : note}), tr('أُعيد للمراجعة', 'Sent back for review'));
                       },
-                child: const Text('مراجعة'),
+                child: Text(tr('مراجعة', 'Review')),
               ),
             ),
           ]),
@@ -167,7 +168,7 @@ class _ApprovalsScreenState extends ConsumerState<ApprovalsScreen> {
   Widget _redemptions(BuildContext context, FamilyData fam, List<Map<String, dynamic>> reds) {
     if (reds.isEmpty) {
       return RefreshIndicator(onRefresh: _reload,
-          child: ListView(children: const [SizedBox(height: 100), EmptyView(text: 'لا توجد طلبات مكافآت', icon: Icons.redeem)]));
+          child: ListView(children: [SizedBox(height: 100), EmptyView(text: tr('لا توجد طلبات مكافآت', 'No reward requests'), icon: Icons.redeem)]));
     }
     return RefreshIndicator(
       onRefresh: _reload,
@@ -192,26 +193,26 @@ class _ApprovalsScreenState extends ConsumerState<ApprovalsScreen> {
                   Row(children: [
                     Expanded(child: FilledButton(onPressed: busy ? null : () => _act(
                         () => Api.instance.rpc('decide_redemption', {'p_id': r['id'], 'p_approve': true, 'p_note': null}),
-                        'تمت الموافقة'), child: const Text(Ar.approve))),
+                        tr('تمت الموافقة', 'Approved')), child: Text(Ar.approve))),
                     const SizedBox(width: 8),
                     Expanded(child: OutlinedButton(onPressed: busy ? null : () async {
-                      final note = await promptText(context, Ar.reject, label: 'ملاحظة للطفل (اختياري)', requiredField: false);
+                      final note = await promptText(context, Ar.reject, label: tr('ملاحظة للطفل (اختياري)', 'Note for the child (optional)'), requiredField: false);
                       if (note == null) return;
                       await _act(() => Api.instance.rpc('decide_redemption',
-                          {'p_id': r['id'], 'p_approve': false, 'p_note': note.isEmpty ? null : note}), 'أُعيدت النجوم');
-                    }, child: const Text(Ar.reject))),
+                          {'p_id': r['id'], 'p_approve': false, 'p_note': note.isEmpty ? null : note}), tr('أُعيدت النجوم', 'Stars returned'));
+                    }, child: Text(Ar.reject))),
                   ])
                 else
                   Row(children: [
                     Expanded(child: FilledButton.icon(icon: const Icon(Icons.check), onPressed: busy ? null : () => _act(
-                        () => Api.instance.rpc('confirm_delivery', {'p_id': r['id']}), 'تم التسليم'),
-                        label: const Text(Ar.confirmDelivery))),
+                        () => Api.instance.rpc('confirm_delivery', {'p_id': r['id']}), tr('تم التسليم', 'Delivered')),
+                        label: Text(Ar.confirmDelivery))),
                     const SizedBox(width: 8),
                     Expanded(child: OutlinedButton(onPressed: busy ? null : () async {
                       final reason = await promptText(context, Ar.refund);
                       if (reason == null) return;
-                      await _act(() => Api.instance.rpc('refund_redemption', {'p_id': r['id'], 'p_reason': reason}), 'أُعيدت النجوم');
-                    }, child: const Text(Ar.refund))),
+                      await _act(() => Api.instance.rpc('refund_redemption', {'p_id': r['id'], 'p_reason': reason}), tr('أُعيدت النجوم', 'Stars returned'));
+                    }, child: Text(Ar.refund))),
                   ]),
               ]),
             ),

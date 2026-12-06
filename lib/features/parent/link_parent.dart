@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/api.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
+import '../../l10n/lang.dart';
 
 /// "Link a Parent Account": invite the other parent by email so both manage the same children.
 class LinkParentScreen extends StatefulWidget {
@@ -20,12 +21,12 @@ class _LinkParentScreenState extends State<LinkParentScreen> {
   List<Map<String, dynamic>> _pending = [];
 
   static final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-  static const _errors = {
-    'INVALID_EMAIL': 'أدخل بريداً إلكترونياً صحيحاً',
-    'SELF_INVITE': 'هذا بريدك أنت. أدخل بريد ولي الأمر الآخر.',
-    'ALREADY_MEMBER': 'هذا الحساب مرتبط بعائلتك بالفعل.',
-    'RATE_LIMITED': 'أرسلت دعوات كثيرة اليوم. حاول لاحقاً.',
-    'FORBIDDEN': 'لا تملك صلاحية دعوة ولي أمر.',
+  static Map<String, String> get _errors => {
+    'INVALID_EMAIL': tr('أدخل بريداً إلكترونياً صحيحاً', 'Enter a valid email address'),
+    'SELF_INVITE': tr('هذا بريدك أنت. أدخل بريد ولي الأمر الآخر.', 'This is your own email. Enter the other parent\'s email.'),
+    'ALREADY_MEMBER': tr('هذا الحساب مرتبط بعائلتك بالفعل.', 'This account is already linked to your family.'),
+    'RATE_LIMITED': tr('أرسلت دعوات كثيرة اليوم. حاول لاحقاً.', 'You sent many invitations today. Try again later.'),
+    'FORBIDDEN': tr('لا تملك صلاحية دعوة ولي أمر.', 'You are not allowed to invite a parent.'),
   };
 
   @override
@@ -69,19 +70,19 @@ class _LinkParentScreenState extends State<LinkParentScreen> {
       useRootNavigator: true,
       builder: (c) => AlertDialog(
         icon: Icon(sent ? Icons.mark_email_read_outlined : Icons.info_outline, size: 40),
-        title: Text(sent ? 'تم إرسال الدعوة' : 'تم حفظ الدعوة'),
+        title: Text(sent ? tr('تم إرسال الدعوة', 'Invitation sent') : tr('تم حفظ الدعوة', 'Invitation saved')),
         content: Text(sent
-            ? 'أرسلنا دعوة إلى\n$email\n\nاطلب من ولي الأمر الآخر فتح بريده والضغط على رابط الدعوة. '
+            ? tr('أرسلنا دعوة إلى\n$email\n\nاطلب من ولي الأمر الآخر فتح بريده والضغط على رابط الدعوة. '
                 'سيفتح الرابط تطبيق نجومي ويطلب منه إنشاء كلمة مرور، ثم يختار «قبول الانضمام» ليرى أطفالكما ونجومهم معك.\n\n'
-                'الدعوة صالحة لمدة 7 أيام. إن لم يجد الرسالة فليتحقق من مجلد الرسائل غير المرغوب فيها.'
-            : 'حفظنا الدعوة لـ\n$email\nلكن تعذّر إرسال البريد الآن.\n\n'
+                'الدعوة صالحة لمدة 7 أيام. إن لم يجد الرسالة فليتحقق من مجلد الرسائل غير المرغوب فيها.', 'We sent an invitation to\n$email\n\nAsk the other parent to open their email and tap the invitation link. The link opens NJOOMI and asks them to create a password, then they tap Accept and join to see your children and their stars with you.\n\nThe invitation is valid for 7 days. If they cannot find the email, they should check their spam folder.')
+            : tr('حفظنا الدعوة لـ\n$email\nلكن تعذّر إرسال البريد الآن.\n\n'
                 'اطلب من ولي الأمر الآخر تنزيل نجومي وإنشاء حساب بهذا البريد نفسه، '
-                'وسيرتبط بعائلتك تلقائياً عند أول دخول (خلال 7 أيام).'),
+                'وسيرتبط بعائلتك تلقائياً عند أول دخول (خلال 7 أيام).', 'We saved the invitation for\n$email\nbut could not send the email right now.\n\nAsk the other parent to download NJOOMI and create an account with this same email; they will be linked to your family automatically when they first sign in (within 7 days).')),
         actions: [
           FilledButton(
             key: const Key('invite-sent-done'),
             onPressed: () => Navigator.of(c, rootNavigator: true).pop(),
-            child: const Text(Ar.done),
+            child: Text(Ar.done),
           ),
         ],
       ),
@@ -92,7 +93,7 @@ class _LinkParentScreenState extends State<LinkParentScreen> {
   }
 
   Future<void> _revoke(String email) async {
-    if (!await confirmDialog(context, 'إلغاء الدعوة', 'لن يتمكن $email من الانضمام بهذه الدعوة.', destructive: true)) return;
+    if (!await confirmDialog(context, tr('إلغاء الدعوة', 'Cancel invitation'), tr('لن يتمكن $email من الانضمام بهذه الدعوة.', '$email will not be able to join with this invitation.'), destructive: true)) return;
     if (!mounted) return;
     await guard(context, () => Api.instance.rpc('revoke_parent_invite', {'p_email': email}));
     _loadPending();
@@ -100,16 +101,16 @@ class _LinkParentScreenState extends State<LinkParentScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('ربط حساب ولي أمر آخر')),
+        appBar: AppBar(title: Text(tr('ربط حساب ولي أمر آخر', 'Link a parent account'))),
         body: SafeArea(
           child: Form(
             key: _form,
             child: ListView(padding: const EdgeInsets.all(24), children: [
               Icon(Icons.family_restroom, size: 72, color: Theme.of(context).colorScheme.primary),
               const SizedBox(height: 12),
-              const Text(
-                'ادعُ الأب أو الأم لمتابعة تقدّم الأطفال وإدارة نجومهم ومكافآتهم معك. '
-                'سيصله بريد فيه رابط للانضمام.',
+              Text(
+                tr('ادعُ الأب أو الأم لمتابعة تقدّم الأطفال وإدارة نجومهم ومكافآتهم معك. '
+                'سيصله بريد فيه رابط للانضمام.', 'Invite the father or mother to follow the children\'s progress and manage their stars and rewards with you. They will receive an email with a link to join.'),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -117,17 +118,17 @@ class _LinkParentScreenState extends State<LinkParentScreen> {
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
                 textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(labelText: 'بريد ولي الأمر الآخر', prefixIcon: Icon(Icons.email_outlined)),
-                validator: (v) => _emailRe.hasMatch((v ?? '').trim()) ? null : 'أدخل بريداً إلكترونياً صحيحاً',
+                decoration: InputDecoration(labelText: tr('بريد ولي الأمر الآخر', 'Other parent\'s email'), prefixIcon: Icon(Icons.email_outlined)),
+                validator: (v) => _emailRe.hasMatch((v ?? '').trim()) ? null : tr('أدخل بريداً إلكترونياً صحيحاً', 'Enter a valid email address'),
               ),
               const SizedBox(height: 14),
               TextFormField(
                 controller: _confirm,
                 keyboardType: TextInputType.emailAddress,
                 textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(labelText: 'تأكيد البريد الإلكتروني', prefixIcon: Icon(Icons.mark_email_unread_outlined)),
+                decoration: InputDecoration(labelText: tr('تأكيد البريد الإلكتروني', 'Confirm email'), prefixIcon: Icon(Icons.mark_email_unread_outlined)),
                 validator: (v) => (v ?? '').trim().toLowerCase() != _email.text.trim().toLowerCase()
-                    ? 'البريدان غير متطابقين'
+                    ? tr('البريدان غير متطابقين', 'The emails do not match')
                     : null,
                 onFieldSubmitted: (_) => _submit(),
               ),
@@ -137,11 +138,11 @@ class _LinkParentScreenState extends State<LinkParentScreen> {
                 icon: _busy
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
                     : const Icon(Icons.send),
-                label: const Text('إرسال الدعوة'),
+                label: Text(tr('إرسال الدعوة', 'Send invitation')),
               ),
               if (_pending.isNotEmpty) ...[
                 const SizedBox(height: 28),
-                const SectionTitle('دعوات بانتظار القبول'),
+                SectionTitle(tr('دعوات بانتظار القبول', 'Invitations waiting for acceptance')),
                 Card(child: Column(children: [
                   for (final p in _pending)
                     ListTile(
@@ -149,12 +150,12 @@ class _LinkParentScreenState extends State<LinkParentScreen> {
                       title: Text(p['email'] as String, textDirection: TextDirection.ltr),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         IconButton(
-                          tooltip: 'إعادة الإرسال',
+                          tooltip: tr('إعادة الإرسال', 'Resend'),
                           icon: const Icon(Icons.forward_to_inbox),
                           onPressed: _busy ? null : () => _send(p['email'] as String),
                         ),
                         IconButton(
-                          tooltip: 'إلغاء الدعوة',
+                          tooltip: tr('إلغاء الدعوة', 'Cancel invitation'),
                           icon: const Icon(Icons.close),
                           onPressed: () => _revoke(p['email'] as String),
                         ),
