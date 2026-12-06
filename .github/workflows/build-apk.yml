@@ -68,20 +68,51 @@ jobs:
           set -o pipefail
           flutter test 2>&1 | tee test.log
 
+      - name: Use the Play upload key (when it is set in the repository secrets)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "No upload key in secrets: builds are signed with the test key (not for the Play Store)."
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/upload.jks
+          {
+            echo "storeFile=upload.jks"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "keyPassword=$ANDROID_KEY_PASSWORD"
+          } > android/key.properties
+          echo "SIGNED=1" >> "$GITHUB_ENV"
+
       - name: Build release APK
         run: |
           set -o pipefail
-          flutter build apk --release --dart-define-from-file=env/production.json 2>&1 | tee apk.log
+          flutter build apk --release --build-number=${GITHUB_RUN_NUMBER} --dart-define-from-file=env/production.json 2>&1 | tee apk.log
           cp build/app/outputs/flutter-apk/app-release.apk "NJOOMI-${GITHUB_RUN_NUMBER}.apk"
           ls -la NJOOMI-*.apk
+          if [ "${SIGNED:-0}" = "1" ]; then
+            flutter build appbundle --release --build-number=${GITHUB_RUN_NUMBER} --dart-define-from-file=env/production.json 2>&1 | tee -a apk.log
+            cp build/app/outputs/bundle/release/app-release.aab "NJOOMI-${GITHUB_RUN_NUMBER}.aab"
+          fi
 
       - name: Publish APK as a release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${GITHUB_RUN_NUMBER}" "NJOOMI-${GITHUB_RUN_NUMBER}.apk" \
+          FILES="NJOOMI-${GITHUB_RUN_NUMBER}.apk"
+          if [ -f "NJOOMI-${GITHUB_RUN_NUMBER}.aab" ]; then
+            FILES="$FILES NJOOMI-${GITHUB_RUN_NUMBER}.aab"
+            NOTES="Signed with the Play upload key. Upload the .aab to Google Play Console. Commit ${GITHUB_SHA::7}."
+          else
+            NOTES="نسخة تجريبية للتثبيت على أجهزة العائلة (موقّعة بمفتاح تجريبي، ليست للنشر العام). Test build, not for the store. Commit ${GITHUB_SHA::7}."
+          fi
+          gh release create "build-${GITHUB_RUN_NUMBER}" $FILES \
             --title "NJOOMI build ${GITHUB_RUN_NUMBER}" \
-            --notes "نسخة تجريبية للتثبيت على أجهزة العائلة (موقّعة بمفتاح تجريبي، ليست للنشر العام). Commit ${GITHUB_SHA::7}." \
+            --notes "$NOTES" \
             --latest
 
       - name: Report failure as an issue
@@ -135,6 +166,7 @@ jobs:
           dart run flutter_launcher_icons 2>&1 | tee -a web.log
           dart run tool/patch_web.dart 2>&1 | tee -a web.log
           flutter build web --release --base-href /njoomi/ --dart-define-from-file=env/production.json 2>&1 | tee -a web.log
+          cp -r site/. build/web/
           touch build/web/.nojekyll
 
       - uses: actions/upload-pages-artifact@v3
