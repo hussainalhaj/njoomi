@@ -43,7 +43,11 @@ class _LinkParentScreenState extends State<LinkParentScreen> {
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
-    final email = _email.text.trim().toLowerCase();
+    await _send(_email.text.trim().toLowerCase());
+  }
+
+  /// Sends (or re-sends) the invitation email; a re-send replaces the older link and restarts the 7 days.
+  Future<void> _send(String email) async {
     setState(() => _busy = true);
     Map<String, dynamic>? r;
     try {
@@ -62,17 +66,24 @@ class _LinkParentScreenState extends State<LinkParentScreen> {
     final sent = r['sent'] != 'none';
     await showDialog<void>(
       context: context,
+      useRootNavigator: true,
       builder: (c) => AlertDialog(
         icon: Icon(sent ? Icons.mark_email_read_outlined : Icons.info_outline, size: 40),
         title: Text(sent ? 'تم إرسال الدعوة' : 'تم حفظ الدعوة'),
         content: Text(sent
             ? 'أرسلنا دعوة إلى\n$email\n\nاطلب من ولي الأمر الآخر فتح بريده والضغط على رابط الدعوة. '
-                'سيفتح الرابط تطبيق نجومي ويطلب منه إنشاء كلمة مرور، ثم يدخل ويرى أطفالكما ونجومهم معك.\n\n'
+                'سيفتح الرابط تطبيق نجومي ويطلب منه إنشاء كلمة مرور، ثم يختار «قبول الانضمام» ليرى أطفالكما ونجومهم معك.\n\n'
                 'الدعوة صالحة لمدة 7 أيام. إن لم يجد الرسالة فليتحقق من مجلد الرسائل غير المرغوب فيها.'
             : 'حفظنا الدعوة لـ\n$email\nلكن تعذّر إرسال البريد الآن.\n\n'
                 'اطلب من ولي الأمر الآخر تنزيل نجومي وإنشاء حساب بهذا البريد نفسه، '
                 'وسيرتبط بعائلتك تلقائياً عند أول دخول (خلال 7 أيام).'),
-        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text(Ar.done))],
+        actions: [
+          FilledButton(
+            key: const Key('invite-sent-done'),
+            onPressed: () => Navigator.of(c, rootNavigator: true).pop(),
+            child: const Text(Ar.done),
+          ),
+        ],
       ),
     );
     _email.clear();
@@ -94,7 +105,7 @@ class _LinkParentScreenState extends State<LinkParentScreen> {
           child: Form(
             key: _form,
             child: ListView(padding: const EdgeInsets.all(24), children: [
-              const Icon(Icons.family_restroom, size: 72, color: Color(0xFF126B59)),
+              Icon(Icons.family_restroom, size: 72, color: Theme.of(context).colorScheme.primary),
               const SizedBox(height: 12),
               const Text(
                 'ادعُ الأب أو الأم لمتابعة تقدّم الأطفال وإدارة نجومهم ومكافآتهم معك. '
@@ -136,11 +147,18 @@ class _LinkParentScreenState extends State<LinkParentScreen> {
                     ListTile(
                       leading: const Icon(Icons.hourglass_top),
                       title: Text(p['email'] as String, textDirection: TextDirection.ltr),
-                      trailing: IconButton(
-                        tooltip: 'إلغاء الدعوة',
-                        icon: const Icon(Icons.close),
-                        onPressed: () => _revoke(p['email'] as String),
-                      ),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        IconButton(
+                          tooltip: 'إعادة الإرسال',
+                          icon: const Icon(Icons.forward_to_inbox),
+                          onPressed: _busy ? null : () => _send(p['email'] as String),
+                        ),
+                        IconButton(
+                          tooltip: 'إلغاء الدعوة',
+                          icon: const Icon(Icons.close),
+                          onPressed: () => _revoke(p['email'] as String),
+                        ),
+                      ]),
                     ),
                 ])),
               ],

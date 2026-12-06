@@ -168,7 +168,29 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
                   }
                 },
               )),
-              if (acts.isEmpty) const EmptyView(text: 'لا توجد أنشطة مجدولة في هذا اليوم'),
+              if (acts.isEmpty) ...[
+                const EmptyView(text: 'لا توجد أنشطة مجدولة في هذا اليوم'),
+                Center(
+                  child: FilledButton.icon(
+                    key: const Key('assign-tasks'),
+                    icon: const Icon(Icons.playlist_add_check),
+                    label: const Text('تعيين مهام لهذا الطفل'),
+                    onPressed: () async {
+                      final n = await showModalBottomSheet<int>(
+                        context: context,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        builder: (_) => AssignTasksSheet(childId: widget.childId),
+                      );
+                      if (n != null && n > 0 && mounted) {
+                        toast(context, 'تم تعيين $n مهمة');
+                        _key.currentState?.reload();
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               for (final a in acts) _activityRow(a),
               const SectionTitle(Ar.pointsHistory),
               if (d.tx.isEmpty) const EmptyView(),
@@ -507,4 +529,105 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       ),
     );
   }
+}
+
+
+/// Pick the family's tasks for one child (UAT NJM-033): grouped by category, select all in one tap.
+class AssignTasksSheet extends StatefulWidget {
+  const AssignTasksSheet({super.key, required this.childId});
+  final String childId;
+  @override
+  State<AssignTasksSheet> createState() => _AssignTasksSheetState();
+}
+
+class _AssignTasksSheetState extends State<AssignTasksSheet> {
+  final _chosen = <String>{};
+  bool _busy = false;
+
+  Future<(List<Map<String, dynamic>>, Map<String, String>)> _load() async {
+    final api = Api.instance;
+    final r = await Future.wait([
+      api.select('activities', order: 'sort_order', ascending: true),
+      api.select('activity_categories', order: 'sort_order', ascending: true),
+    ]);
+    final acts = r[0].where((a) => a['archived_at'] == null && a['is_active'] != false).toList();
+    final cats = {for (final c in r[1]) c['id'] as String: (c['name'] ?? '') as String};
+    return (acts, cats);
+  }
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    final n = await guard(context, () => Api.instance.rpc<int>('assign_activities_to_child',
+        {'p_child': widget.childId, 'p_activity_ids': _chosen.toList()}));
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (n != null) Navigator.pop(context, n);
+  }
+
+  @override
+  Widget build(BuildContext context) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.9,
+        builder: (c, sc) => Loader<(List<Map<String, dynamic>>, Map<String, String>)>(
+          load: _load,
+          builder: (context, data, _) {
+            final (acts, cats) = data;
+            final groups = <String, List<Map<String, dynamic>>>{};
+            for (final a in acts) {
+              groups.putIfAbsent(cats[a['category_id']] ?? 'أخرى', () => []).add(a);
+            }
+            return Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                child: Row(children: [
+                  const Expanded(child: Text('اختر المهام', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+                  Text('${_chosen.length} مختارة'),
+                ]),
+              ),
+              if (acts.isEmpty)
+                const Expanded(child: EmptyView(text: 'لا توجد مهام في العائلة بعد. أضفها من شاشة الأنشطة.'))
+              else
+                Expanded(
+                  child: ListView(controller: sc, padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), children: [
+                    for (final g in groups.entries) ...[
+                      CheckboxListTile(
+                        value: g.value.every((a) => _chosen.contains(a['id'])),
+                        onChanged: (v) => setState(() {
+                          for (final a in g.value) {
+                            v == true ? _chosen.add(a['id'] as String) : _chosen.remove(a['id']);
+                          }
+                        }),
+                        title: Text(g.key, style: const TextStyle(fontWeight: FontWeight.w800)),
+                        subtitle: Text('${g.value.length} مهمة • اختيار الكل'),
+                      ),
+                      for (final a in g.value)
+                        CheckboxListTile(
+                          contentPadding: const EdgeInsetsDirectional.only(start: 32, end: 16),
+                          value: _chosen.contains(a['id']),
+                          onChanged: (v) => setState(() =>
+                              v == true ? _chosen.add(a['id'] as String) : _chosen.remove(a['id'])),
+                          secondary: Icon(iconFor(a['icon'] as String?), color: Theme.of(context).colorScheme.primary),
+                          title: Text(a['name'] as String),
+                        ),
+                      const Divider(),
+                    ],
+                  ]),
+                ),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _busy || _chosen.isEmpty ? null : _save,
+                      child: Text(_chosen.isEmpty ? 'اختر مهمة واحدة على الأقل' : 'تعيين ${_chosen.length} مهمة'),
+                    ),
+                  ),
+                ),
+              ),
+            ]);
+          },
+        ),
+      );
 }

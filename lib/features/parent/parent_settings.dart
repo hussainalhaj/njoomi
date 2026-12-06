@@ -5,13 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/api.dart';
 import '../../core/biometric.dart';
 import '../../core/countries.dart';
 import '../../core/country_picker.dart';
 import '../../core/format.dart';
-import '../../core/media.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -179,17 +179,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   reload();
                 }),
               ),
-            const SectionTitle(Ar.notificationsTitle),
-            Card(child: Column(children: [
-              SwitchListTile(value: s['reminders_enabled'] as bool, onChanged: (v) => _patch({'reminders_enabled': v}),
-                  title: const Text('تذكيرات يومية')),
-              SwitchListTile(value: s['weekly_summary'] as bool, onChanged: (v) => _patch({'weekly_summary': v}),
-                  title: const Text('ملخص أسبوعي لولي الأمر')),
-              const ListTile(
-                leading: Icon(Icons.lock_outline),
-                title: Text('لا تظهر تفاصيل الأطفال في إشعارات شاشة القفل.'),
-              ),
-            ])),
+            // Phone notifications are not delivered yet, so their switches stay hidden until they work (UAT NJM-026).
             const SectionTitle(Ar.guardians),
             Card(child: Column(children: [
               for (final m in d.members)
@@ -243,7 +233,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 leading: const Icon(Icons.share_outlined),
                 title: const Text('شارك التطبيق مع عائلة أخرى'),
                 subtitle: const Text('رابط عام لا يحتوي على أي بيانات من عائلتك'),
-                onTap: () => Share.share('جرّب تطبيق نجومي – كل إنجاز يستاهل نجمة ⭐'),
+                onTap: () => Share.share('جرّب تطبيق نجومي – كل إنجاز يستاهل نجمة ⭐\nhttps://hussainalhaj.github.io/njoomi/'),
               ),
             ])),
             const SectionTitle(Ar.theme),
@@ -270,12 +260,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onTap: () => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => const PolicySheet())),
               ListTile(leading: const Icon(Icons.download_outlined), title: const Text(Ar.exportData), subtitle: const Text('ملف JSON'),
                   onTap: _export),
-              if (fam.isOwner)
-                ListTile(
-                  leading: const Icon(Icons.delete_forever, color: Brand.danger),
-                  title: const Text(Ar.deleteFamily, style: TextStyle(color: Brand.danger)),
-                  onTap: () => _deleteFamily(d.family['name'] as String),
-                ),
+              ListTile(
+                key: const Key('delete-account'),
+                leading: const Icon(Icons.delete_forever, color: Brand.danger),
+                title: Text(fam.isOwner ? Ar.deleteFamily : 'حذف حسابي نهائياً', style: const TextStyle(color: Brand.danger)),
+                subtitle: Text(fam.isOwner
+                    ? 'يحذف حسابك وبيانات العائلة وكل الصور، ويلغي ربط أجهزة الأطفال'
+                    : 'يحذف حسابك ويزيلك من العائلة. تبقى بيانات العائلة لدى المالك'),
+                onTap: () => _deleteAccount(fam.isOwner, d.family['name'] as String),
+              ),
             ])),
             const SizedBox(height: 16),
             Text(Ar.pointsNoValue, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
@@ -307,23 +300,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
   }
 
-  Future<void> _deleteFamily(String familyName) async {
-    final typed = await promptText(context, Ar.deleteFamily,
-        label: 'سيتم حذف كل البيانات والصور نهائياً ولا يمكن التراجع. اكتب اسم العائلة «$familyName» للتأكيد');
-    if (typed == null || !mounted) return;
-    if (typed.trim() != familyName) {
-      toast(context, Ar.errors['CONFIRMATION_MISMATCH']!, error: true);
-      return;
+  /// Deletes on the server: photos, family data (owner only) and the parent's login, then signs out.
+  Future<void> _deleteAccount(bool owner, String familyName) async {
+    String confirm = '';
+    if (owner) {
+      final typed = await promptText(context, Ar.deleteFamily,
+          label: 'سيتم حذف حسابك وكل بيانات العائلة والصور نهائياً ولا يمكن التراجع. اكتب اسم العائلة «$familyName» للتأكيد');
+      if (typed == null || !mounted) return;
+      if (typed.trim() != familyName) {
+        toast(context, Ar.errors['CONFIRMATION_MISMATCH']!, error: true);
+        return;
+      }
+      confirm = typed.trim();
+    } else {
+      if (!await confirmDialog(context, 'حذف حسابي نهائياً',
+          'سيتم حذف حسابك وإزالتك من العائلة ولا يمكن التراجع. تبقى بيانات الأطفال لدى مالك العائلة.',
+          ok: 'حذف حسابي', destructive: true)) return;
+      if (!mounted) return;
     }
-    final fid = ref.read(familyProvider).familyId;
     final ok = await guard(context, () async {
-      await Media.purgeFamily(fid);
-      await api.rpc('delete_family', {'p_confirm_name': typed.trim()});
+      final res = await Supabase.instance.client.functions.invoke('delete-account', body: {'confirm_name': confirm});
+      final r = Map<String, dynamic>.from(res.data as Map);
+      if (r['ok'] != true) throw AppException((r['error'] ?? 'FAILED') as String);
       return true;
     });
     if (ok == true && mounted) {
+      await showDialog<void>(context: context, builder: (c) => AlertDialog(
+        icon: const Icon(Icons.check_circle_outline, size: 40),
+        title: const Text('تم حذف حسابك'),
+        content: const Text('حُذف حسابك وبياناتك من نجومي نهائياً. شكراً لاستخدامك التطبيق.'),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text(Ar.done))],
+      ));
+      if (!mounted) return;
       Navigator.of(context).popUntil((r) => r.isFirst);
-      ref.read(sessionProvider.notifier).bootstrap();
+      await ref.read(sessionProvider.notifier).signOut();
     }
   }
 }
