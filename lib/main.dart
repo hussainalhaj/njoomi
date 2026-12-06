@@ -24,9 +24,11 @@ import 'features/parent/parent_shell.dart';
 import 'features/parent/setup_wizard.dart';
 import 'features/welcome/welcome_screen.dart';
 import 'l10n/ar.dart';
+import 'l10n/lang.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Lang.load();
   // Remember a sign-in link from the address before the auth library reads it (UAT NJM-031).
   if (kIsWeb) PendingAuthLink.capture(Uri.base.fragment);
   if (AppConfig.isConfigured) {
@@ -48,11 +50,14 @@ class NjoomiApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(uiPrefsProvider);
+    final lang = ref.watch(langProvider);
     return MaterialApp(
+      // A new key rebuilds every screen in the chosen language; signed-in state lives outside and is kept.
+      key: ValueKey('app-$lang'),
       title: Ar.appName,
       debugShowCheckedModeBanner: false,
-      locale: const Locale('ar'),
-      supportedLocales: const [Locale('ar')],
+      locale: Locale(lang),
+      supportedLocales: const [Locale('ar'), Locale('en')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
@@ -61,7 +66,7 @@ class NjoomiApp extends ConsumerWidget {
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       themeMode: prefs.themeMode,
-      builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
+      builder: (context, child) => Directionality(textDirection: Lang.direction, child: child!),
       home: const StartScreen(),
     );
   }
@@ -176,20 +181,20 @@ class _StartScreenState extends ConsumerState<StartScreen> with WidgetsBindingOb
       barrierDismissible: false,
       builder: (c) => AlertDialog(
         icon: const Icon(Icons.fingerprint, size: 48),
-        title: const Text('تفعيل الدخول بالبصمة؟'),
-        content: const Text('افتح نجومي ببصمة الإصبع أو الوجه بدلاً من كتابة كلمة المرور في كل مرة. '
-            'يمكنك تغيير ذلك لاحقاً من الإعدادات.'),
+        title: Text(tr('تفعيل الدخول بالبصمة؟', 'Turn on biometric sign-in?')),
+        content: Text(tr('افتح نجومي ببصمة الإصبع أو الوجه بدلاً من كتابة كلمة المرور في كل مرة. '
+            'يمكنك تغيير ذلك لاحقاً من الإعدادات.', 'Open NJOOMI with your fingerprint or face instead of typing your password every time. You can change this later in Settings.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('ليس الآن')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('تفعيل')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('ليس الآن', 'Not now'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('تفعيل', 'Turn on'))),
         ],
       ),
     );
     if (yes == true) {
       // Confirm with the phone's own check before turning it on.
-      final ok = await Biometric.authenticate('أكّد هويتك لتفعيل الدخول بالبصمة');
+      final ok = await Biometric.authenticate(tr('أكّد هويتك لتفعيل الدخول بالبصمة', 'Confirm it is you to turn on biometric sign-in'));
       await Biometric.setEnabled(id, ok);
-      if (mounted) toast(context, ok ? 'تم تفعيل الدخول بالبصمة' : 'لم يتم التفعيل', error: !ok);
+      if (mounted) toast(context, ok ? tr('تم تفعيل الدخول بالبصمة', 'Biometric sign-in is on') : tr('لم يتم التفعيل', 'Not turned on'), error: !ok);
     } else {
       await Biometric.setEnabled(id, false);
     }
@@ -310,7 +315,7 @@ class _PasswordLockState extends ConsumerState<PasswordLock> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 const BrandMark(size: 80),
                 const SizedBox(height: 20),
-                const Text('لحماية بيانات الأطفال على الأجهزة المشتركة، أدخل كلمة المرور للمتابعة.',
+                Text(tr('لحماية بيانات الأطفال على الأجهزة المشتركة، أدخل كلمة المرور للمتابعة.', 'To protect children\'s data on shared devices, enter your password to continue.'),
                     textAlign: TextAlign.center),
                 const SizedBox(height: 6),
                 Text(email, textAlign: TextAlign.center, textDirection: TextDirection.ltr,
@@ -325,7 +330,7 @@ class _PasswordLockState extends ConsumerState<PasswordLock> {
                     labelText: Ar.password,
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
-                      tooltip: _obscure ? 'إظهار' : 'إخفاء',
+                      tooltip: _obscure ? tr('إظهار', 'Show') : tr('إخفاء', 'Hide'),
                       icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
@@ -333,11 +338,11 @@ class _PasswordLockState extends ConsumerState<PasswordLock> {
                   onSubmitted: (_) => _unlock(),
                 ),
                 const SizedBox(height: 18),
-                FilledButton(onPressed: _busy ? null : _unlock, child: const Text('متابعة')),
+                FilledButton(onPressed: _busy ? null : _unlock, child: Text(tr('متابعة', 'Continue'))),
                 const SizedBox(height: 8),
                 TextButton(
                   onPressed: _busy ? null : () => ref.read(sessionProvider.notifier).signOut(),
-                  child: const Text('تسجيل الخروج'),
+                  child: Text(tr('تسجيل الخروج', 'Sign out')),
                 ),
               ]),
             ),
@@ -368,7 +373,7 @@ class _BiometricLockState extends ConsumerState<BiometricLock> {
   Future<void> _unlock() async {
     if (busy) return;
     setState(() => busy = true);
-    final ok = await Biometric.authenticate('افتح نجومي');
+    final ok = await Biometric.authenticate(tr('افتح نجومي', 'Unlock NJOOMI'));
     if (!mounted) return;
     setState(() => busy = false);
     if (ok) widget.onUnlocked();
@@ -387,7 +392,7 @@ class _BiometricLockState extends ConsumerState<BiometricLock> {
                   style: FilledButton.styleFrom(minimumSize: const Size(240, 56)),
                   onPressed: busy ? null : _unlock,
                   icon: const Icon(Icons.fingerprint, size: 30),
-                  label: const Text('الدخول بالبصمة', style: TextStyle(fontSize: 18)),
+                  label: Text(tr('الدخول بالبصمة', 'Biometric sign-in'), style: TextStyle(fontSize: 18)),
                 ),
                 const SizedBox(height: 12),
                 TextButton(
@@ -395,7 +400,7 @@ class _BiometricLockState extends ConsumerState<BiometricLock> {
                     await ref.read(sessionProvider.notifier).signOut();
                     widget.onUnlocked();
                   },
-                  child: const Text('الدخول بكلمة المرور بدلاً من ذلك'),
+                  child: Text(tr('الدخول بكلمة المرور بدلاً من ذلك', 'Use my password instead')),
                 ),
               ]),
             ),
@@ -455,17 +460,17 @@ class _RootGateState extends ConsumerState<RootGate> {
     final cur = auth.currentUser;
     if (cur?.id == link.userId) return;
     if (cur != null) {
-      final who = cur.isAnonymous ? 'جهاز طفل مرتبط' : (cur.email ?? 'حساب آخر');
-      final ok = await confirmDialog(context, 'التبديل إلى ${link.email}؟',
-          'فتحت رابطاً لحساب ${link.email}، وهذا الجهاز مسجّل الآن باسم $who. '
-          'عند التبديل يُسجَّل خروج $who من هذا الجهاز.',
-          ok: 'التبديل');
+      final who = cur.isAnonymous ? tr('جهاز طفل مرتبط', 'a linked child device') : (cur.email ?? tr('حساب آخر', 'another account'));
+      final ok = await confirmDialog(context, tr('التبديل إلى ${link.email}؟', 'Switch to ${link.email}?'),
+          tr('فتحت رابطاً لحساب ${link.email}، وهذا الجهاز مسجّل الآن باسم $who. '
+          'عند التبديل يُسجَّل خروج $who من هذا الجهاز.', 'You opened a link for ${link.email}, and this device is signed in as $who. Switching signs $who out of this device.'),
+          ok: tr('التبديل', 'Switch'));
       if (!ok || !mounted) return;
     }
     try {
       await auth.setSession(link.refreshToken);
     } catch (_) {
-      if (mounted) toast(context, 'انتهت صلاحية الرابط. اطلب من ولي الأمر إرسال الدعوة مرة أخرى.', error: true);
+      if (mounted) toast(context, tr('انتهت صلاحية الرابط. اطلب من ولي الأمر إرسال الدعوة مرة أخرى.', 'The link has expired. Ask the parent to send the invitation again.'), error: true);
       return;
     }
     _askedInvitePassword = false;
@@ -511,10 +516,10 @@ class SplashScreen extends StatelessWidget {
 class UnconfiguredScreen extends StatelessWidget {
   const UnconfiguredScreen({super.key});
   @override
-  Widget build(BuildContext context) => const Scaffold(
+  Widget build(BuildContext context) => Scaffold(
         body: EmptyView(
           icon: Icons.settings_suggest_outlined,
-          text: 'لم يتم إعداد الخادم في هذه النسخة.\nأعد البناء باستخدام --dart-define-from-file=env/production.json',
+          text: tr('لم يتم إعداد الخادم في هذه النسخة.\nأعد البناء باستخدام --dart-define-from-file=env/production.json', 'The server is not set up in this build.\nRebuild with --dart-define-from-file=env/production.json'),
         ),
       );
 }
