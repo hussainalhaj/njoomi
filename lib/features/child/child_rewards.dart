@@ -63,7 +63,10 @@ class ChildRewards extends StatefulWidget {
 }
 
 class _ChildRewardsState extends State<ChildRewards> {
-  String? category; // null = all
+  /// The open category once the child has tapped one (null = all closed). Before any tap, the first category is open.
+  String? _open;
+  bool _touched = false;
+  static const _dreamKey = '__dreams__';
 
   ChildData get data => widget.data;
 
@@ -76,16 +79,13 @@ class _ChildRewardsState extends State<ChildRewards> {
       builder: (context, rewards, reload) {
         final dreams = rewards.where((r) => r['is_savings_goal'] == true).toList();
         final regular = rewards.where((r) => r['is_savings_goal'] != true).toList();
-        final cats = <String>[];
-        for (final r in regular) {
-          final c = (r['category'] as String?) ?? 'أخرى';
-          if (!cats.contains(c)) cats.add(c);
-        }
-        final shown = category == null ? regular : regular.where((r) => ((r['category'] as String?) ?? 'أخرى') == category).toList();
         final groups = <String, List<Map<String, dynamic>>>{};
-        for (final r in shown) {
+        for (final r in regular) {
           groups.putIfAbsent((r['category'] as String?) ?? 'أخرى', () => []).add(r);
         }
+        if (dreams.isNotEmpty) groups[_dreamKey] = dreams;
+        final open = _touched ? _open : (groups.isEmpty ? null : groups.keys.first);
+        final wide = MediaQuery.sizeOf(context).width >= 700;
         return RefreshIndicator(
           onRefresh: () async {
             await data.refresh();
@@ -117,84 +117,114 @@ class _ChildRewardsState extends State<ChildRewards> {
             ),
             if (rewards.isEmpty)
               const SliverFillRemaining(child: EmptyView(text: 'لا توجد مكافآت بعد. اطلب من ولي أمرك إضافة مكافآت.')),
-            if (dreams.isNotEmpty) ...[
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
-                  child: Text('✨ ${Ar.dreamRewards}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                ),
-              ),
-              const SliverToBoxAdapter(
-                child: Padding(padding: EdgeInsets.fromLTRB(16, 2, 16, 8), child: Text(Ar.dreamHint)),
-              ),
-              SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (c, i) => Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: _DreamCard(reward: dreams[i], available: available, data: data, onChanged: reload),
-                  ),
-                  childCount: dreams.length,
-                ),
-              ),
-            ],
-            if (cats.length > 1)
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 52,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: ChoiceChip(label: const Text(Ar.allCategories), selected: category == null,
-                            onSelected: (_) => setState(() => category = null)),
-                      ),
-                      for (final c in cats)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: ChoiceChip(label: Text(c), selected: category == c,
-                              onSelected: (_) => setState(() => category = c)),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+            // Rewards grouped by category: tap a category to open it; opening one closes the others.
             for (final g in groups.entries) ...[
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-                  child: Text(g.key, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                  child: CategoryHeader(
+                    title: g.key == _dreamKey ? '✨ ${Ar.dreamRewards}' : g.key,
+                    subtitle: () {
+                      final n = g.value.length;
+                      final ready = g.value.where((r) => asInt(r['cost']) <= available &&
+                          !(r['inventory'] != null && asInt(r['inventory']) <= 0)).length;
+                      return ready > 0 ? '$n مكافأة · تقدر تحصل على $ready الآن ⭐' : '$n مكافأة';
+                    }(),
+                    open: open == g.key,
+                    onTap: () => setState(() {
+                      _touched = true;
+                      _open = open == g.key ? null : g.key;
+                    }),
+                  ),
                 ),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                // One reward per row on phones; two per row on tablets (iPad). Row height follows the text size.
-                sliver: MediaQuery.sizeOf(context).width < 700
-                    ? SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (c, i) => Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: _RewardCard(reward: g.value[i], available: available, data: data, onChanged: reload),
+              if (open == g.key && g.key == _dreamKey) ...[
+                const SliverToBoxAdapter(
+                  child: Padding(padding: EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(Ar.dreamHint)),
+                ),
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (c, i) => Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: _DreamCard(reward: g.value[i], available: available, data: data, onChanged: reload),
+                    ),
+                    childCount: g.value.length,
+                  ),
+                ),
+              ] else if (open == g.key)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                  // One reward per row on phones; two per row on tablets (iPad). Row height follows the text size.
+                  sliver: !wide
+                      ? SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (c, i) => Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _RewardCard(reward: g.value[i], available: available, data: data, onChanged: reload),
+                            ),
+                            childCount: g.value.length,
                           ),
-                          childCount: g.value.length,
+                        )
+                      : SliverGrid(
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12,
+                              mainAxisExtent: 60 + MediaQuery.textScalerOf(context).scale(110)),
+                          delegate: SliverChildBuilderDelegate(
+                            (c, i) => _RewardCard(reward: g.value[i], available: available, data: data, onChanged: reload),
+                            childCount: g.value.length,
+                          ),
                         ),
-                      )
-                    : SliverGrid(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12,
-                            mainAxisExtent: 60 + MediaQuery.textScalerOf(context).scale(110)),
-                        delegate: SliverChildBuilderDelegate(
-                          (c, i) => _RewardCard(reward: g.value[i], available: available, data: data, onChanged: reload),
-                          childCount: g.value.length,
-                        ),
-                      ),
-              ),
+                ),
             ],
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ]),
         );
       },
+    );
+  }
+}
+
+/// A tappable category row for the child's lists: title, a short summary line, and an open/closed arrow.
+class CategoryHeader extends StatelessWidget {
+  const CategoryHeader({super.key, required this.title, required this.subtitle, required this.open, required this.onTap});
+  final String title;
+  final String subtitle;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: Material(
+        color: open ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800,
+                          color: open ? scheme.onPrimaryContainer : scheme.onSurface)),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+                ]),
+              ),
+              AnimatedRotation(
+                turns: open ? 0.5 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: const Icon(Icons.expand_more, size: 30),
+              ),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }

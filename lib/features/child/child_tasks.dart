@@ -10,6 +10,7 @@ import '../../core/offline.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
+import 'child_rewards.dart' show CategoryHeader;
 import 'child_shell.dart';
 
 /// available | pending | done | review | excused | not_required
@@ -34,9 +35,18 @@ String statusLabel(String s) => switch (s) {
       _ => Ar.stAvailable,
     };
 
-class ChildTasks extends StatelessWidget {
+class ChildTasks extends StatefulWidget {
   const ChildTasks({super.key, required this.data});
   final ChildData data;
+  @override
+  State<ChildTasks> createState() => _ChildTasksState();
+}
+
+class _ChildTasksState extends State<ChildTasks> {
+  /// The open category once the child has tapped one (null = all closed). Before any tap, the first is open.
+  String? _open;
+  bool _touched = false;
+  ChildData get data => widget.data;
 
   @override
   Widget build(BuildContext context) {
@@ -63,8 +73,25 @@ class ChildTasks extends StatelessWidget {
           child: Text(Ar.navTasks, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
         ),
         for (final e in groups.entries) ...[
-          if (!early) SectionTitle(e.key),
-          if (early)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: CategoryHeader(
+              title: e.key.isEmpty ? 'مهامي' : e.key,
+              subtitle: () {
+                final done = e.value.where((a) => activityStatus(a, queued: _isQueued(data, a)) == 'done').length;
+                return done == e.value.length ? 'أنجزت الكل 🎉 (${e.value.length})' : 'أنجزت $done من ${e.value.length}';
+              }(),
+              open: (_touched ? _open : groups.keys.first) == e.key,
+              onTap: () => setState(() {
+                final wasOpen = (_touched ? _open : groups.keys.first) == e.key;
+                _touched = true;
+                _open = wasOpen ? null : e.key;
+              }),
+            ),
+          ),
+          if ((_touched ? _open : groups.keys.first) != e.key)
+            const SizedBox.shrink()
+          else if (early)
             GridView.count(
               crossAxisCount: 2,
               shrinkWrap: true,

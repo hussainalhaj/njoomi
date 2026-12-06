@@ -161,7 +161,7 @@ class PrayerTracker extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Icon(Icons.mosque, color: Brand.emerald),
+            Icon(Icons.mosque, color: Theme.of(context).colorScheme.primary),
             const SizedBox(width: 8),
             Text(Ar.prayerTracker, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
             const Spacer(),
