@@ -362,7 +362,7 @@ class BrandMark extends StatelessWidget {
           child: Icon(Icons.star_rounded, color: Brand.gold, size: size * 0.7),
         ),
         const SizedBox(height: 14),
-        Text(Ar.appName, style: TextStyle(fontSize: size * 0.38, fontWeight: FontWeight.w800, color: Brand.emerald)),
+        Text(Ar.appName, style: TextStyle(fontSize: size * 0.38, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
         Text(Ar.slogan, style: Theme.of(context).textTheme.titleSmall),
       ]);
 }
@@ -385,3 +385,4 @@ class MascotBackground extends StatelessWidget {
         child,
       ]);
 }
+

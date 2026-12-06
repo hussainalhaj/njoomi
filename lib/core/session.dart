@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -154,7 +155,7 @@ class SessionController extends StateNotifier<SessionState> {
     } catch (e) {
       throw mapError(e);
     }
-    final r = await api.rpc('redeem_pairing_code', {'p_code': code.trim().toUpperCase(), 'p_label': 'Android'});
+    final r = await api.rpc('redeem_pairing_code', {'p_code': code.trim().toUpperCase(), 'p_label': kIsWeb ? 'آيباد / متصفح' : 'Android'});
     if (r is Map && r['error'] != null) throw AppException(r['error'] as String);
     await _routeChildDevice();
   }
