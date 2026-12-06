@@ -683,8 +683,11 @@ def test_parent_email_invite(fam):
     assert u.rpc("accept_my_email_invite") is None                      # already a member
     assert p.q("select count(*) from list_parent_invites()")[0][0] == 0  # used up
     raises("ALREADY_MEMBER", p.rpc, "create_parent_email_invite", "mama@example.com")
-    # guardians can invite too, and an invite can be revoked
-    u.rpc("create_parent_email_invite", "grandma@example.com")
+    # only the owner can invite or export (product decision NJM-037), and an invite can be revoked
+    raises("FORBIDDEN", u.rpc, "create_parent_email_invite", "grandma@example.com")
+    raises("FORBIDDEN", u.rpc, "export_family_data")
+    assert p.rpc("export_family_data")["family"]["id"] == str(fam["fid"])
+    p.rpc("create_parent_email_invite", "grandma@example.com")
     p.rpc("revoke_parent_invite", "grandma@example.com")
     assert Actor(email="grandma@example.com").rpc("accept_my_email_invite") is None
     raises("FORBIDDEN", Actor(anonymous=True).rpc, "accept_my_email_invite")
@@ -713,7 +716,8 @@ def test_leave_family_and_delete_login(fam):
     p.rpc("create_parent_email_invite", "co@example.com")
     g = Actor(email="co@example.com")
     g.rpc("accept_my_email_invite")
-    g.rpc("create_parent_email_invite", "grandpa@example.com")          # a row that points at g's login
+    admin("insert into family_invites(family_id, code_hash, expires_at, created_by, email) "
+          "values (%s, md5(random()::text), now() + interval '1 day', %s, 'grandpa@example.com')", fam["fid"], g.id)
     raises("OWNER_MUST_DELETE_FAMILY", p.rpc, "leave_family")
     g.rpc("leave_family")
     raises("FORBIDDEN", g.rpc, "get_parent_dashboard")
