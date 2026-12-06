@@ -10,6 +10,7 @@ import '../../l10n/ar.dart';
 import '../auth/auth_screens.dart';
 import 'child_rewards.dart';
 import 'child_shell.dart';
+import '../../l10n/lang.dart';
 
 class ChildAccount extends ConsumerWidget {
   const ChildAccount({super.key, required this.data});
@@ -22,6 +23,7 @@ class ChildAccount extends ConsumerWidget {
     final c = Map<String, dynamic>.from(s['child'] as Map);
     final profiles = ref.watch(sessionProvider).profiles;
     return ListView(padding: const EdgeInsets.all(16), children: [
+      const Align(alignment: AlignmentDirectional.centerEnd, child: LanguageButton()),
       Center(child: ChildAvatar(photoPath: c['photo_path'] as String?, preset: c['avatar_preset'] as String?,
           color: c['color'] as String?, size: 96)),
       const SizedBox(height: 10),
@@ -37,21 +39,21 @@ class ChildAccount extends ConsumerWidget {
         child: Column(children: [
           ListTile(
             leading: const Icon(Icons.receipt_long),
-            title: const Text(Ar.pointsHistory),
+            title: Text(Ar.pointsHistory),
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PointsHistory(childId: data.childId))),
           ),
           const Divider(height: 1),
           ListTile(
             leading: const Icon(Icons.card_giftcard),
-            title: const Text(Ar.myRedemptions),
+            title: Text(Ar.myRedemptions),
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RedemptionHistory(data: data))),
           ),
           const Divider(height: 1),
           ListTile(
             leading: Badge(isLabelVisible: asInt(s['unread']) > 0, child: const Icon(Icons.notifications_outlined)),
-            title: const Text(Ar.notificationsTitle),
+            title: Text(Ar.notificationsTitle),
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChildNotifications(data: data))),
           ),
@@ -72,23 +74,23 @@ class ChildAccount extends ConsumerWidget {
       if (profiles.length > 1)
         OutlinedButton.icon(
           icon: const Icon(Icons.switch_account),
-          label: const Text('تبديل الحساب'),
+          label: Text(tr('تبديل الحساب', 'Switch account')),
           onPressed: () => ref.read(sessionProvider.notifier).leaveChild(),
         ),
       const SizedBox(height: 10),
       TextButton.icon(
         icon: const Icon(Icons.admin_panel_settings_outlined),
-        label: const Text(Ar.parentMode),
+        label: Text(Ar.parentMode),
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen(onChildDevice: true))),
       ),
     ]);
   }
 
   String _motivation(int doneToday) {
-    const msgs = [
-      'كل خطوة صغيرة تقرّبك من هدفك. ابدأ بمهمة واحدة!',
-      'أحسنت! استمر، أنت تبني عادات رائعة.',
-      'ما شاء الله! يومك مليء بالإنجازات.',
+    final msgs = [
+      tr('كل خطوة صغيرة تقرّبك من هدفك. ابدأ بمهمة واحدة!', 'Every small step brings you closer to your goal. Start with one task!'),
+      tr('أحسنت! استمر، أنت تبني عادات رائعة.', 'Well done! Keep going, you are building great habits.'),
+      tr('ما شاء الله! يومك مليء بالإنجازات.', 'Amazing! Your day is full of achievements.'),
     ];
     return msgs[doneToday == 0 ? 0 : (doneToday < 3 ? 1 : 2)];
   }
@@ -100,7 +102,7 @@ class PointsHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text(Ar.pointsHistory)),
+        appBar: AppBar(title: Text(Ar.pointsHistory)),
         body: Loader<List<Map<String, dynamic>>>(
           load: () => Api.instance.select('points_transactions',
               columns: 'id,type,amount,description,created_at,local_date', eq: {'child_id': childId},
@@ -154,7 +156,7 @@ class ChildAchievements extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (data.summary?['achievements_enabled'] == false) {
-      return const EmptyView(text: 'الإنجازات غير مفعّلة حالياً.', icon: Icons.emoji_events_outlined);
+      return EmptyView(text: tr('الإنجازات غير مفعّلة حالياً.', 'Achievements are turned off for now.'), icon: Icons.emoji_events_outlined);
     }
     return Loader<(List<Map<String, dynamic>>, Set<String>)>(
       load: () async {
@@ -169,7 +171,7 @@ class ChildAchievements extends StatelessWidget {
           child: ListView(padding: const EdgeInsets.all(16), children: [
             Text(Ar.navAchievements, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            Text('${mine.length} من ${all.length}'),
+            Text(tr('${mine.length} من ${all.length}', '${mine.length} of ${all.length}')),
             const SizedBox(height: 12),
             GridView.count(
               crossAxisCount: 2,
@@ -184,7 +186,7 @@ class ChildAchievements extends StatelessWidget {
                     final got = mine.contains(a['id']);
                     return Card(
                       child: Semantics(
-                        label: '${a['name']}: ${got ? 'تم الحصول عليه' : 'لم يتحقق بعد'}',
+                        label: tr('${a['name']}: ${got ? 'تم الحصول عليه' : 'لم يتحقق بعد'}', '${a['name']}: ${got ? 'earned' : 'not yet'}'),
                         excludeSemantics: true,
                         child: Opacity(
                           opacity: got ? 1 : 0.45,
@@ -217,7 +219,7 @@ class ChildNotifications extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text(Ar.notificationsTitle)),
+        appBar: AppBar(title: Text(Ar.notificationsTitle)),
         body: Loader<List<Map<String, dynamic>>>(
           load: () async {
             final rows = await Api.instance.select('notifications',

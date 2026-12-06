@@ -8,6 +8,7 @@ import 'child_account.dart';
 import 'child_rewards.dart';
 import 'child_shell.dart';
 import 'child_tasks.dart';
+import '../../l10n/lang.dart';
 
 class ChildHome extends StatelessWidget {
   const ChildHome({super.key, required this.data, required this.onGoTasks, required this.onGoRewards});
@@ -73,12 +74,12 @@ class ChildHome extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(fmtNum(s['available']), style: TextStyle(color: Colors.white, fontSize: early ? 48 : 40, fontWeight: FontWeight.w800)),
                 const SizedBox(width: 6),
-                const Text(Ar.star, style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
+                Text(Ar.star, style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
               ]),
             ),
             if (asInt(s['reserved']) > 0)
-              Text('محجوز لطلبات المكافآت: ${fmtStars(s['reserved'])}', style: const TextStyle(color: Colors.white70)),
-            if (!data.live) const Text(Ar.offlineCached, style: TextStyle(color: Brand.gold, fontWeight: FontWeight.w700)),
+              Text(tr('محجوز لطلبات المكافآت: ${fmtStars(s['reserved'])}', 'Held for reward requests: ${fmtStars(s['reserved'])}'), style: const TextStyle(color: Colors.white70)),
+            if (!data.live) Text(Ar.offlineCached, style: TextStyle(color: Brand.gold, fontWeight: FontWeight.w700)),
           ]),
         ),
         const SizedBox(height: 16),
@@ -88,7 +89,7 @@ class ChildHome extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Text('تقدّم اليوم', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                Text(tr('تقدّم اليوم', 'Today\'s progress'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                 const Spacer(),
                 if (asInt(s['streak']) > 1)
                   Chip(avatar: const Icon(Icons.local_fire_department, color: Colors.deepOrange, size: 18),
@@ -96,7 +97,7 @@ class ChildHome extends StatelessWidget {
               ]),
               const SizedBox(height: 10),
               Semantics(
-                label: 'أُنجز $approved من $scheduled',
+                label: tr('أُنجز $approved من $scheduled', '$approved of $scheduled done'),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: LinearProgressIndicator(value: progress, minHeight: early ? 18 : 12,
@@ -123,15 +124,15 @@ class ChildHome extends StatelessWidget {
         const SizedBox(height: 12),
         GoalCard(data: data, onChoose: onGoRewards),
         if (teen) ...[
-          const SectionTitle('إحصائياتي'),
+          SectionTitle(tr('إحصائياتي', 'My stats')),
           Row(children: [
             Expanded(child: StatTile(label: Ar.lifetimeStars, value: fmtNum(s['lifetime_earned']), icon: Icons.auto_graph)),
             const SizedBox(width: 10),
-            Expanded(child: StatTile(label: 'نجوم مستبدلة', value: fmtNum(s['lifetime_redeemed']), icon: Icons.redeem)),
+            Expanded(child: StatTile(label: tr('نجوم مستبدلة', 'Stars redeemed'), value: fmtNum(s['lifetime_redeemed']), icon: Icons.redeem)),
           ]),
         ],
         const SizedBox(height: 16),
-        FilledButton.icon(onPressed: onGoTasks, icon: const Icon(Icons.task_alt), label: const Text('مهامي اليوم')),
+        FilledButton.icon(onPressed: onGoTasks, icon: const Icon(Icons.task_alt), label: Text(tr('مهامي اليوم', 'My tasks today'))),
       ]),
     );
   }

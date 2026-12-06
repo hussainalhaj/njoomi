@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api.dart';
 import '../../core/offline.dart';
+import '../../core/reminders.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -73,6 +74,7 @@ class _ChildShellState extends ConsumerState<ChildShell> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _timer = Timer.periodic(const Duration(seconds: 45), (_) => _tick());
+    Reminders.syncChild();
     Future.microtask(() => Api.instance.rpc('device_heartbeat').catchError((_) => null));
   }
 
@@ -126,7 +128,7 @@ class _ChildShellState extends ConsumerState<ChildShell> with WidgetsBindingObse
               ? NavigationDestinationLabelBehavior.onlyShowSelected
               : NavigationDestinationLabelBehavior.alwaysShow,
           destinations: [
-            const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: Ar.navHome),
+            NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: Ar.navHome),
             NavigationDestination(
               icon: Badge(
                 isLabelVisible: data.queued.isNotEmpty,
@@ -136,8 +138,8 @@ class _ChildShellState extends ConsumerState<ChildShell> with WidgetsBindingObse
               selectedIcon: const Icon(Icons.task_alt),
               label: Ar.navTasks,
             ),
-            const NavigationDestination(icon: Icon(Icons.card_giftcard_outlined), selectedIcon: Icon(Icons.card_giftcard), label: Ar.navRewards),
-            const NavigationDestination(icon: Icon(Icons.emoji_events_outlined), selectedIcon: Icon(Icons.emoji_events), label: Ar.navAchievements),
+            NavigationDestination(icon: Icon(Icons.card_giftcard_outlined), selectedIcon: Icon(Icons.card_giftcard), label: Ar.navRewards),
+            NavigationDestination(icon: Icon(Icons.emoji_events_outlined), selectedIcon: Icon(Icons.emoji_events), label: Ar.navAchievements),
             NavigationDestination(
               icon: Badge(
                 isLabelVisible: (data.summary?['unread'] ?? 0) != 0,

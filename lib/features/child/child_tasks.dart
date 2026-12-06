@@ -12,6 +12,7 @@ import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import 'child_rewards.dart' show CategoryHeader;
 import 'child_shell.dart';
+import '../../l10n/lang.dart';
 
 /// available | pending | done | review | excused | not_required
 String activityStatus(Map<String, dynamic> a, {bool queued = false}) {
@@ -56,7 +57,7 @@ class _ChildTasksState extends State<ChildTasks> {
     if (acts.isEmpty) {
       return RefreshIndicator(
           onRefresh: data.refresh,
-          child: ListView(children: const [SizedBox(height: 120), EmptyView(text: 'لا توجد مهام لهذا اليوم. استمتع بيومك!')]));
+          child: ListView(children: [SizedBox(height: 120), EmptyView(text: tr('لا توجد مهام لهذا اليوم. استمتع بيومك!', 'No tasks today. Enjoy your day!'))]));
     }
     // "When it happens" activities (an exam, a new surah…) live in their own folded section.
     final events = acts.where((a) => a['period'] == 'event').toList();
@@ -76,10 +77,10 @@ class _ChildTasksState extends State<ChildTasks> {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: CategoryHeader(
-              title: e.key.isEmpty ? 'مهامي' : e.key,
+              title: e.key.isEmpty ? tr('مهامي', 'My tasks') : e.key,
               subtitle: () {
                 final done = e.value.where((a) => activityStatus(a, queued: _isQueued(data, a)) == 'done').length;
-                return done == e.value.length ? 'أنجزت الكل 🎉 (${e.value.length})' : 'أنجزت $done من ${e.value.length}';
+                return done == e.value.length ? tr('أنجزت الكل 🎉 (${e.value.length})', 'All done 🎉 (${e.value.length})') : tr('أنجزت $done من ${e.value.length}', 'Done $done of ${e.value.length}');
               }(),
               open: (_touched ? _open : groups.keys.first) == e.key,
               onTap: () => setState(() {
@@ -112,7 +113,7 @@ class _ChildTasksState extends State<ChildTasks> {
             child: ExpansionTile(
               leading: const Icon(Icons.emoji_events, color: Brand.goldDeep),
               title: Text('${Ar.specialMoments} (${events.length})', style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: const Text(Ar.specialMomentsHint),
+              subtitle: Text(Ar.specialMomentsHint),
               childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
               children: [
                 for (final a in events)
@@ -160,7 +161,7 @@ class ActivityCard extends StatelessWidget {
                 if (a['frequency_label'] != null)
                   Text('• ${a['frequency_label']}', style: Theme.of(context).textTheme.bodySmall),
                 if (a['parent_assisted'] == true)
-                  const Text('• ${Ar.parentAssisted}', style: TextStyle(fontSize: 12, color: Brand.goldDeep)),
+                  Text('• ${Ar.parentAssisted}', style: TextStyle(fontSize: 12, color: Brand.goldDeep)),
               ]),
               if (st == 'review' && a['last_review_note'] != null)
                 Padding(padding: const EdgeInsets.only(top: 4),
@@ -175,10 +176,10 @@ class ActivityCard extends StatelessWidget {
             FilledButton(
               style: FilledButton.styleFrom(minimumSize: const Size(56, 48), padding: const EdgeInsets.symmetric(horizontal: 14)),
               onPressed: () => openSubmit(context, data, a),
-              child: const Text(Ar.markDone),
+              child: Text(Ar.markDone),
             )
           else if (st == 'done')
-            const Icon(Icons.check_circle, color: Brand.success, size: 34, semanticLabel: Ar.stDone),
+            Icon(Icons.check_circle, color: Brand.success, size: 34, semanticLabel: Ar.stDone),
         ]),
       ),
     );
@@ -199,7 +200,7 @@ class _EarlyCard extends StatelessWidget {
         onTap: canDo ? () => openSubmit(context, data, a) : null,
         child: Semantics(
           button: canDo,
-          label: '${a['name']}، ${statusLabel(st)}، ${fmtStars(a['points'])}',
+          label: tr('${a['name']}، ${statusLabel(st)}، ${fmtStars(a['points'])}', '${a['name']}, ${statusLabel(st)}, ${fmtStars(a['points'])}'),
           excludeSemantics: true,
           child: Stack(children: [
             Center(
@@ -272,7 +273,7 @@ Future<void> celebrate(BuildContext context, int points) async {
           ),
           Text(Ar.earned(points), textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
           const SizedBox(height: 16),
-          FilledButton(onPressed: () => Navigator.pop(c), child: const Text('رائع!')),
+          FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('رائع!', 'Great!'))),
         ]),
       ),
     ),
@@ -341,10 +342,10 @@ class _SubmitSheetState extends State<SubmitSheet> {
             StarCount(asInt(a['points'])),
           ]),
           if (target != null && isDuration)
-            Padding(padding: const EdgeInsets.only(top: 8), child: Text('الهدف: $target ${Ar.minutes}')),
+            Padding(padding: const EdgeInsets.only(top: 8), child: Text(tr('الهدف: $target ${Ar.minutes}', 'Goal: $target ${Ar.minutes}'))),
           const SizedBox(height: 16),
           if (isMosque) ...[
-            const Text(Ar.whichPrayer, style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(Ar.whichPrayer, style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final p in prayers)
@@ -376,29 +377,29 @@ class _SubmitSheetState extends State<SubmitSheet> {
             const SizedBox(height: 12),
             TextField(controller: _minutes, keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(labelText: Ar.readingTime)),
+                decoration: InputDecoration(labelText: Ar.readingTime)),
             const SizedBox(height: 12),
           ],
           if (isReading) ...[
-            TextField(controller: _book, decoration: const InputDecoration(labelText: '${Ar.bookName} (${Ar.optional})')),
+            TextField(controller: _book, decoration: InputDecoration(labelText: '${Ar.bookName} (${Ar.optional})')),
             const SizedBox(height: 12),
             TextField(controller: _pages, keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(labelText: '${Ar.pageCount} (${Ar.optional})')),
+                decoration: InputDecoration(labelText: '${Ar.pageCount} (${Ar.optional})')),
             const SizedBox(height: 12),
           ],
           if (isQuantity) ...[
             TextField(controller: _qty, keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: Ar.quantity, helperText: target == null ? null : 'الهدف: $target')),
+                decoration: InputDecoration(labelText: Ar.quantity, helperText: target == null ? null : tr('الهدف: $target', 'Goal: $target'))),
             const SizedBox(height: 12),
           ],
           if (widget.data.uiMode != 'early')
             TextField(controller: _notes, maxLength: 300,
-                decoration: const InputDecoration(labelText: '${Ar.notes} (${Ar.optional})')),
+                decoration: InputDecoration(labelText: '${Ar.notes} (${Ar.optional})')),
           const SizedBox(height: 8),
           FilledButton.icon(
             icon: const Icon(Icons.check),
-            label: const Text(Ar.markDone),
+            label: Text(Ar.markDone),
             onPressed: isMosque && _prayer == null
                 ? null
                 : () {

@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import 'child_shell.dart';
+import '../../l10n/lang.dart';
 
 Future<List<Map<String, dynamic>>> loadRewards(String childId) async {
   // A shared device can see rewards of several children; keep only this child's.
@@ -81,7 +82,7 @@ class _ChildRewardsState extends State<ChildRewards> {
         final regular = rewards.where((r) => r['is_savings_goal'] != true).toList();
         final groups = <String, List<Map<String, dynamic>>>{};
         for (final r in regular) {
-          groups.putIfAbsent((r['category'] as String?) ?? 'أخرى', () => []).add(r);
+          groups.putIfAbsent((r['category'] as String?) ?? tr('أخرى', 'Other'), () => []).add(r);
         }
         if (dreams.isNotEmpty) groups[_dreamKey] = dreams;
         final open = _touched ? _open : (groups.isEmpty ? null : groups.keys.first);
@@ -109,14 +110,14 @@ class _ChildRewardsState extends State<ChildRewards> {
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton.icon(
                     icon: const Icon(Icons.history),
-                    label: const Text(Ar.myRedemptions),
+                    label: Text(Ar.myRedemptions),
                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RedemptionHistory(data: data))),
                   ),
                 ),
               ),
             ),
             if (rewards.isEmpty)
-              const SliverFillRemaining(child: EmptyView(text: 'لا توجد مكافآت بعد. اطلب من ولي أمرك إضافة مكافآت.')),
+              SliverFillRemaining(child: EmptyView(text: tr('لا توجد مكافآت بعد. اطلب من ولي أمرك إضافة مكافآت.', 'No rewards yet. Ask your parent to add some.'))),
             // Rewards grouped by category: tap a category to open it; opening one closes the others.
             for (final g in groups.entries) ...[
               SliverToBoxAdapter(
@@ -128,7 +129,7 @@ class _ChildRewardsState extends State<ChildRewards> {
                       final n = g.value.length;
                       final ready = g.value.where((r) => asInt(r['cost']) <= available &&
                           !(r['inventory'] != null && asInt(r['inventory']) <= 0)).length;
-                      return ready > 0 ? '$n مكافأة · تقدر تحصل على $ready الآن ⭐' : '$n مكافأة';
+                      return ready > 0 ? tr('$n مكافأة · تقدر تحصل على $ready الآن ⭐', '$n rewards · you can get $ready now ⭐') : tr('$n مكافأة', '$n rewards');
                     }(),
                     open: open == g.key,
                     onTap: () => setState(() {
@@ -139,7 +140,7 @@ class _ChildRewardsState extends State<ChildRewards> {
                 ),
               ),
               if (open == g.key && g.key == _dreamKey) ...[
-                const SliverToBoxAdapter(
+                SliverToBoxAdapter(
                   child: Padding(padding: EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(Ar.dreamHint)),
                 ),
                 SliverList(
@@ -258,7 +259,7 @@ class _DreamCard extends StatelessWidget {
               Row(children: [
                 Expanded(child: Text(reward['name'] as String,
                     style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
-                if (isGoal) const Chip(avatar: Icon(Icons.flag, size: 16), label: Text(Ar.myGoal), visualDensity: VisualDensity.compact),
+                if (isGoal) Chip(avatar: Icon(Icons.flag, size: 16), label: Text(Ar.myGoal), visualDensity: VisualDensity.compact),
               ]),
               const SizedBox(height: 6),
               StarCount(cost, size: 18),
@@ -315,7 +316,7 @@ class _RewardCard extends StatelessWidget {
                 StarCount(cost, size: 16),
                 const SizedBox(height: 8),
                 if (out)
-                  const Text(Ar.outOfStock, style: TextStyle(color: Brand.danger, fontWeight: FontWeight.w700))
+                  Text(Ar.outOfStock, style: TextStyle(color: Brand.danger, fontWeight: FontWeight.w700))
                 else if (short > 0) ...[
                   ClipRRect(borderRadius: BorderRadius.circular(6),
                       child: LinearProgressIndicator(value: progress, minHeight: 8,
@@ -330,7 +331,7 @@ class _RewardCard extends StatelessWidget {
                       style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
                       onPressed: () => redeem(context, reward, data, onChanged),
                       icon: const Icon(Icons.redeem, size: 20),
-                      label: const Text(Ar.redeem, maxLines: 1),
+                      label: Text(Ar.redeem, maxLines: 1),
                     ),
                   ),
               ]),
@@ -354,7 +355,7 @@ Future<void> redeem(BuildContext context, Map<String, dynamic> reward, ChildData
   final r = await guard(context, () async => Map<String, dynamic>.from(await Api.instance.rpc(
       'request_redemption', {'p_child': data.childId, 'p_reward': reward['id'], 'p_idem': idem})));
   if (r != null && context.mounted) {
-    toast(context, r['status'] == 'approved' ? 'تمت الموافقة على مكافأتك!' : Ar.redeemSent);
+    toast(context, r['status'] == 'approved' ? tr('تمت الموافقة على مكافأتك!', 'Your reward was approved!') : Ar.redeemSent);
   }
   await data.refresh(sync: false);
   await onChanged();
@@ -393,7 +394,7 @@ class RewardDetail extends StatelessWidget {
             ],
             if (reward['inventory'] != null) ...[
               const SizedBox(height: 8),
-              Text('المتبقي: ${reward['inventory']}'),
+              Text(tr('المتبقي: ${reward['inventory']}', 'Left: ${reward['inventory']}')),
             ],
             const SizedBox(height: 20),
             if (short > 0)
@@ -402,7 +403,7 @@ class RewardDetail extends StatelessWidget {
             FilledButton.icon(
               icon: const Icon(Icons.redeem),
               onPressed: short > 0 || out ? null : () => redeem(context, reward, data, onChanged),
-              label: const Text(Ar.redeem),
+              label: Text(Ar.redeem),
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
@@ -434,7 +435,7 @@ class GoalCard extends StatelessWidget {
       return Card(
         child: ListTile(
           leading: const Icon(Icons.flag_outlined, color: Brand.goldDeep, size: 32),
-          title: const Text(Ar.chooseGoal, style: TextStyle(fontWeight: FontWeight.w700)),
+          title: Text(Ar.chooseGoal, style: TextStyle(fontWeight: FontWeight.w700)),
           trailing: const Icon(Icons.chevron_left),
           onTap: onChoose,
         ),
@@ -454,7 +455,7 @@ class GoalCard extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${Ar.myGoal}: ${g['name']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
-              Text('رصيدي: ${fmtStars(available)} • المطلوب: ${fmtStars(cost)}', style: Theme.of(context).textTheme.bodySmall),
+              Text(tr('رصيدي: ${fmtStars(available)} • المطلوب: ${fmtStars(cost)}', 'My balance: ${fmtStars(available)} • Needed: ${fmtStars(cost)}'), style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 8),
               ClipRRect(borderRadius: BorderRadius.circular(8),
                   child: LinearProgressIndicator(value: pct, minHeight: 10, backgroundColor: Brand.gold.withValues(alpha: 0.25))),
@@ -475,7 +476,7 @@ class RedemptionHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text(Ar.myRedemptions)),
+        appBar: AppBar(title: Text(Ar.myRedemptions)),
         body: Loader<List<Map<String, dynamic>>>(
           load: () => Api.instance.select('reward_redemptions', eq: {'child_id': data.childId}, order: 'requested_at', limit: 100),
           builder: (context, rows, reload) => rows.isEmpty
@@ -496,13 +497,13 @@ class RedemptionHistory extends StatelessWidget {
                           trailing: r['status'] == 'pending'
                               ? TextButton(
                                   onPressed: () async {
-                                    final ok = await confirmDialog(context, Ar.cancelRequest, 'ستعود النجوم المحجوزة إلى رصيدك.');
+                                    final ok = await confirmDialog(context, Ar.cancelRequest, tr('ستعود النجوم المحجوزة إلى رصيدك.', 'The held stars will return to your balance.'));
                                     if (!ok || !context.mounted) return;
                                     await guard(context, () => Api.instance.rpc('cancel_redemption', {'p_id': r['id']}));
                                     await data.refresh(sync: false);
                                     await reload();
                                   },
-                                  child: const Text(Ar.cancelRequest))
+                                  child: Text(Ar.cancelRequest))
                               : StarCount(asInt(r['cost']), size: 14),
                         ),
                       );
