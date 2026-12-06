@@ -4,6 +4,7 @@ import 'package:njoomi/core/theme.dart';
 import 'package:njoomi/core/widgets.dart';
 import 'package:njoomi/features/welcome/welcome_screen.dart';
 import 'package:njoomi/l10n/ar.dart';
+import 'package:njoomi/l10n/lang.dart';
 
 Widget host(Widget child) => MaterialApp(
       theme: buildTheme(Brightness.light),
@@ -42,5 +43,16 @@ void main() {
     expect(t.widget<AnimatedOpacity>(find.ancestor(of: skip, matching: find.byType(AnimatedOpacity))).opacity, 1);
     await t.tap(skip);
     expect(done, isTrue);
+  });
+
+  testWidgets('English shows English text left-to-right', (t) async {
+    Lang.code = 'en';
+    addTearDown(() => Lang.code = 'ar');
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Directionality(textDirection: Lang.direction, child: const Scaffold(body: StatusChip('pending'))),
+    ));
+    expect(find.text('Waiting for approval'), findsOneWidget);
+    expect(Directionality.of(t.element(find.text('Waiting for approval'))), TextDirection.ltr);
   });
 }
