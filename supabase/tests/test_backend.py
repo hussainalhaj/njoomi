@@ -675,6 +675,8 @@ def test_parent_email_invite(fam):
     admin("update auth.users set email_confirmed_at = null where id=%s", u.id)
     assert u.rpc("accept_my_email_invite") is None
     admin("update auth.users set email_confirmed_at = now() where id=%s", u.id)
+    inv = u.rpc("get_my_email_invite")
+    assert inv["family_name"] == "عائلة الاختبار" and inv["inviter_name"] == "أبو حمزة"
     assert u.rpc("accept_my_email_invite") == fam["fid"]
     d = u.rpc("get_parent_dashboard")
     assert d["role"] == "guardian"
@@ -686,6 +688,72 @@ def test_parent_email_invite(fam):
     p.rpc("revoke_parent_invite", "grandma@example.com")
     assert Actor(email="grandma@example.com").rpc("accept_my_email_invite") is None
     raises("FORBIDDEN", Actor(anonymous=True).rpc, "accept_my_email_invite")
+
+
+def test_decline_invite_and_removal_notice(fam):
+    p = fam["parent"]
+    p.rpc("create_parent_email_invite", "dad2@example.com")
+    u = Actor(email="dad2@example.com")
+    assert u.rpc("get_my_email_invite") is not None
+    u.rpc("decline_my_email_invite")
+    assert u.rpc("get_my_email_invite") is None
+    assert u.rpc("accept_my_email_invite") is None
+    raises("FORBIDDEN", u.rpc, "get_parent_dashboard")                 # not a member
+    # removed co-parent sees a one-time notice
+    p.rpc("create_parent_email_invite", "mum2@example.com")
+    m = Actor(email="mum2@example.com")
+    m.rpc("accept_my_email_invite")
+    p.rpc("remove_guardian", m.id)
+    assert m.rpc("take_removal_notice") == "عائلة الاختبار"
+    assert m.rpc("take_removal_notice") is None
+
+
+def test_leave_family_and_delete_login(fam):
+    p = fam["parent"]
+    p.rpc("create_parent_email_invite", "co@example.com")
+    g = Actor(email="co@example.com")
+    g.rpc("accept_my_email_invite")
+    g.rpc("create_parent_email_invite", "grandpa@example.com")          # a row that points at g's login
+    raises("OWNER_MUST_DELETE_FAMILY", p.rpc, "leave_family")
+    g.rpc("leave_family")
+    raises("FORBIDDEN", g.rpc, "get_parent_dashboard")
+    admin("delete from auth.users where id=%s", g.id)                    # the family keeps its history
+    assert admin("select count(*) from family_invites where email='grandpa@example.com' and created_by is null")[0][0] == 1
+    # the owner's login can be deleted once the family is gone, even though it created many rows
+    p.rpc("delete_family", "عائلة الاختبار")
+    admin("delete from auth.users where id=%s", p.id)
+    assert admin("select count(*) from auth.users where id=%s", p.id)[0][0] == 0
+
+
+def test_codes_are_unambiguous(fam):
+    p = fam["parent"]
+    codes = [p.rpc("create_pairing_code", [fam["kids"]["علي"]], None)["code"] for _ in range(40)]
+    joined = "".join(codes)
+    assert all(len(c) == 8 for c in codes)
+    assert not set(joined) & set("O0I1L")
+
+
+def test_failed_pairing_discards_temporary_login(fam):
+    dev = Actor(anonymous=True)
+    bad_code(dev, "ZZZZZZZZ")
+    dev.rpc("discard_unpaired_device")
+    assert admin("select count(*) from auth.users where id=%s", dev.id)[0][0] == 0
+    ok = pair(fam["parent"], [fam["kids"]["علي"]])
+    ok.rpc("discard_unpaired_device")                                  # paired devices are kept
+    assert admin("select count(*) from auth.users where id=%s", ok.id)[0][0] == 1
+
+
+def test_quick_assign_for_new_child(fam):
+    p = fam["parent"]
+    c = p.rpc("create_child", J({"name": "جديد", "age": 6}))
+    acts = list(fam["acts"].values())[:3]
+    assert p.rpc("assign_activities_to_child", c, acts) == 3
+    assert p.rpc("assign_activities_to_child", c, acts) == 3             # repeat is harmless
+    n = p.q("select count(*) from activity_assignments where child_id=%s and is_active", c)[0][0]
+    assert n == 3
+    other = Actor()
+    other.rpc("create_family", "عائلة أخرى", "QA", "Asia/Qatar", "أب")
+    raises("NOT_FOUND", other.rpc, "assign_activities_to_child", c, acts)
 
 
 # ------------------------------------------------------------------ achievements & notifications
