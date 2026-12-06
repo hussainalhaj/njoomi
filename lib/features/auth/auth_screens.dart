@@ -138,22 +138,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  /// Leave no typed password in the page (the web keeps text fields in the document) — UAT NJM-023.
-  void _forgetPasswords() {
-    _pass.clear();
-    _pass2.clear();
-    FocusManager.instance.primaryFocus?.unfocus();
-    TextInput.finishAutofillContext(shouldSave: false);
-  }
-
-  @override
-  void dispose() {
-    _email.dispose();
-    _pass.dispose();
-    _pass2.dispose();
-    super.dispose();
-  }
-
   @override
   void dispose() {
     _email.dispose();
@@ -261,6 +245,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     } else if (needsVerify == false) {
       Navigator.of(context).popUntil((r) => r.isFirst);
     }
+  }
+
+  /// Leave no typed password in the page (the web keeps text fields in the document) — UAT NJM-023.
+  void _forgetPasswords() {
+    _pass.clear();
+    _pass2.clear();
+    FocusManager.instance.primaryFocus?.unfocus();
+    TextInput.finishAutofillContext(shouldSave: false);
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _pass.dispose();
+    _pass2.dispose();
+    super.dispose();
   }
 
   @override
