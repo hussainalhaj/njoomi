@@ -237,7 +237,7 @@ class ChildNotifications extends StatelessWidget {
                   itemBuilder: (c, i) => Card(
                     child: ListTile(
                       leading: Icon(rows[i]['read_at'] == null ? Icons.circle : Icons.circle_outlined,
-                          size: 12, color: Brand.emerald),
+                          size: 12, color: Theme.of(context).colorScheme.primary),
                       title: Text(rows[i]['title'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
                       subtitle: Text('${rows[i]['body']}\n${timeLabel(rows[i]['created_at'])}'),
                       isThreeLine: true,

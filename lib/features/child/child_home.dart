@@ -109,7 +109,7 @@ class ChildHome extends StatelessWidget {
                   _mini(context, Icons.check_circle, Ar.completedToday, '$approved', Brand.success),
                   _mini(context, Icons.hourglass_top, Ar.awaitingApproval, '$pending', Brand.warning),
                   _mini(context, Icons.radio_button_unchecked, Ar.remaining,
-                      '${(scheduled - approved - pending).clamp(0, 999)}', Brand.emerald),
+                      '${(scheduled - approved - pending).clamp(0, 999)}', Theme.of(context).colorScheme.primary),
                   _mini(context, Icons.star_rounded, Ar.starsToday, fmtNum(s['stars_today']), Brand.goldDeep),
                 ]),
             ]),
