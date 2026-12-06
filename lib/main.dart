@@ -1,10 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/api.dart';
 import 'core/biometric.dart';
 import 'core/config.dart';
 import 'core/secure_session_storage.dart';
@@ -13,6 +17,7 @@ import 'core/theme.dart';
 import 'core/widgets.dart';
 import 'features/auth/auth_screens.dart';
 import 'features/auth/device_screens.dart';
+import 'features/auth/invite_screens.dart';
 import 'features/child/child_shell.dart';
 import 'features/parent/parent_shell.dart';
 import 'features/parent/setup_wizard.dart';
@@ -21,6 +26,8 @@ import 'l10n/ar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Remember a sign-in link from the address before the auth library reads it (UAT NJM-031).
+  if (kIsWeb) PendingAuthLink.capture(Uri.base.fragment);
   if (AppConfig.isConfigured) {
     await Supabase.initialize(
       url: AppConfig.supabaseUrl,
@@ -30,6 +37,8 @@ Future<void> main() async {
     );
   }
   runApp(const ProviderScope(child: NjoomiApp()));
+  // The web build turns on its screen-reader tree only after an English button; turn it on from the start (NJM-018).
+  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
 }
 
 class NjoomiApp extends ConsumerWidget {
@@ -68,6 +77,14 @@ class StartScreen extends ConsumerStatefulWidget {
 
 class _StartScreenState extends ConsumerState<StartScreen> with WidgetsBindingObserver {
   static const relockAfter = Duration(minutes: 1);
+  /// Parent mode on a child's device ends by itself after this long without a touch (UAT NJM-007).
+  static const parentModeIdle = Duration(minutes: 5);
+  /// On the web (shared iPads, no biometrics) the parent types the password again after this long idle (NJM-008).
+  static const webIdleLock = Duration(minutes: 15);
+
+  DateTime _lastTouch = DateTime.now();
+  Timer? _idleTimer;
+  bool passwordLocked = false;
 
   /// Known synchronously at launch: the saved session is restored before the first frame.
   late final bool hadSession = AppConfig.isConfigured && Supabase.instance.client.auth.currentSession != null;
@@ -75,6 +92,8 @@ class _StartScreenState extends ConsumerState<StartScreen> with WidgetsBindingOb
   /// While we read the biometric setting at launch, cover the app so nothing flashes.
   late bool checking = locked;
   bool welcomed = false;
+  /// After the first launch the intro can be skipped at once (UAT NJM-014); the first time waits 3 seconds.
+  bool introSeen = false;
   DateTime? _pausedAt;
 
   @override
@@ -82,12 +101,36 @@ class _StartScreenState extends ConsumerState<StartScreen> with WidgetsBindingOb
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (locked) _checkLockAtLaunch();
+    _idleTimer = Timer.periodic(const Duration(seconds: 20), (_) => _checkIdle());
+    SharedPreferences.getInstance().then((p) {
+      if (mounted && (p.getBool('intro_seen') ?? false)) setState(() => introSeen = true);
+    });
   }
 
   @override
   void dispose() {
+    _idleTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _touched() => _lastTouch = DateTime.now();
+
+  /// Ends parent mode on a child's device, or locks a parent's web session, after a period without touches.
+  void _checkIdle({Duration extra = Duration.zero}) {
+    if (!mounted) return;
+    final s = ref.read(sessionProvider);
+    final idle = DateTime.now().difference(_lastTouch) + extra;
+    if (s.parkedChildDevice && idle >= parentModeIdle) {
+      _lastTouch = DateTime.now();
+      ref.read(sessionProvider.notifier).exitParentMode();
+      return;
+    }
+    if (kIsWeb && !passwordLocked && _parentId != null && !s.parkedChildDevice &&
+        (s.mode == AppMode.parent || s.mode == AppMode.parentSetup || s.mode == AppMode.inviteOffer) &&
+        idle >= webIdleLock) {
+      setState(() => passwordLocked = true);
+    }
   }
 
   String? get _parentId {
@@ -109,9 +152,12 @@ class _StartScreenState extends ConsumerState<StartScreen> with WidgetsBindingOb
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       _pausedAt ??= DateTime.now();
+      // Leaving the app ends parent mode on a child's device straight away.
+      if (ref.read(sessionProvider).parkedChildDevice) ref.read(sessionProvider.notifier).exitParentMode();
     } else if (state == AppLifecycleState.resumed) {
       final away = _pausedAt == null ? Duration.zero : DateTime.now().difference(_pausedAt!);
       _pausedAt = null;
+      _checkIdle(extra: away);
       final id = _parentId;
       if (id != null && away >= relockAfter && !locked) {
         Biometric.enabled(id).then((on) {
@@ -153,6 +199,7 @@ class _StartScreenState extends ConsumerState<StartScreen> with WidgetsBindingOb
     final mode = ref.watch(sessionProvider.select((s) => s.mode));
     ref.listen<AppMode>(sessionProvider.select((s) => s.mode), (prev, next) {
       final c = ref.read(sessionProvider.notifier);
+      _lastTouch = DateTime.now();
       if (next == AppMode.signedOut) {
         // Forget everything about the previous account so the next sign-in starts clean.
         ref.invalidate(familyProvider);
@@ -160,6 +207,7 @@ class _StartScreenState extends ConsumerState<StartScreen> with WidgetsBindingOb
         setState(() {
           locked = false;
           checking = false;
+          passwordLocked = false;
           // Signed out or session expired: greet again (not on the first check at launch).
           if (prev != AppMode.loading && prev != AppMode.signedOut) welcomed = false;
         });
@@ -171,13 +219,131 @@ class _StartScreenState extends ConsumerState<StartScreen> with WidgetsBindingOb
     });
     final signedIn = mode != AppMode.signedOut && mode != AppMode.unconfigured && !(mode == AppMode.loading && !hadSession);
     final showIntro = !welcomed && !signedIn;
-    return Stack(fit: StackFit.expand, children: [
-      const RootGate(),
-      if (showIntro) Positioned.fill(child: NjoomiIntro(onDone: () => setState(() => welcomed = true))),
-      if (checking && !showIntro) const Positioned.fill(child: SplashScreen()),
-      if (locked && !checking && !showIntro)
-        Positioned.fill(child: BiometricLock(onUnlocked: () => setState(() => locked = false))),
-    ]);
+    final lockShown = !showIntro && (checking || locked || passwordLocked);
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _touched(),
+      child: Stack(fit: StackFit.expand, children: [
+        // While a lock or the intro covers the app, the app underneath is hidden from screen readers
+        // and taps (UAT NJM-011); it stays alive so nothing reloads after unlocking.
+        Visibility(
+          visible: !showIntro && !lockShown,
+          maintainState: true,
+          maintainAnimation: true,
+          child: const RootGate(),
+        ),
+        if (showIntro)
+          Positioned.fill(
+            child: NjoomiIntro(
+              key: ValueKey(introSeen),
+              skipDelay: introSeen ? Duration.zero : const Duration(seconds: 3),
+              onDone: () {
+                setState(() {
+                  welcomed = true;
+                  introSeen = true;
+                });
+                SharedPreferences.getInstance().then((p) => p.setBool('intro_seen', true));
+              },
+            ),
+          ),
+        if (checking && !showIntro) const Positioned.fill(child: SplashScreen()),
+        if (locked && !checking && !showIntro)
+          Positioned.fill(child: BiometricLock(onUnlocked: () => setState(() => locked = false))),
+        if (passwordLocked && !locked && !checking && !showIntro)
+          Positioned.fill(child: PasswordLock(onUnlocked: () => setState(() {
+            passwordLocked = false;
+            _lastTouch = DateTime.now();
+          }))),
+      ]),
+    );
+  }
+}
+
+/// Web lock after a long idle time: the signed-in parent types their password again (or signs out).
+class PasswordLock extends ConsumerStatefulWidget {
+  const PasswordLock({super.key, required this.onUnlocked});
+  final VoidCallback onUnlocked;
+  @override
+  ConsumerState<PasswordLock> createState() => _PasswordLockState();
+}
+
+class _PasswordLockState extends ConsumerState<PasswordLock> {
+  final _pass = TextEditingController();
+  bool _busy = false, _obscure = true;
+
+  @override
+  void dispose() {
+    _pass.dispose();
+    super.dispose();
+  }
+
+  Future<void> _unlock() async {
+    final email = Supabase.instance.client.auth.currentUser?.email;
+    if (email == null || _pass.text.isEmpty) return;
+    setState(() => _busy = true);
+    final ok = await guard(context, () async {
+      try {
+        await Supabase.instance.client.auth.signInWithPassword(email: email, password: _pass.text);
+      } catch (e) {
+        throw mapError(e);
+      }
+      return true;
+    });
+    _pass.clear();
+    TextInput.finishAutofillContext(shouldSave: false);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok == true) widget.onUnlocked();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final email = Supabase.instance.client.auth.currentUser?.email ?? '';
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const BrandMark(size: 80),
+                const SizedBox(height: 20),
+                const Text('لحماية بيانات الأطفال على الأجهزة المشتركة، أدخل كلمة المرور للمتابعة.',
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 6),
+                Text(email, textAlign: TextAlign.center, textDirection: TextDirection.ltr,
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 18),
+                TextField(
+                  controller: _pass,
+                  obscureText: _obscure,
+                  autofocus: true,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    labelText: Ar.password,
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    suffixIcon: IconButton(
+                      tooltip: _obscure ? 'إظهار' : 'إخفاء',
+                      icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                      onPressed: () => setState(() => _obscure = !_obscure),
+                    ),
+                  ),
+                  onSubmitted: (_) => _unlock(),
+                ),
+                const SizedBox(height: 18),
+                FilledButton(onPressed: _busy ? null : _unlock, child: const Text('متابعة')),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _busy ? null : () => ref.read(sessionProvider.notifier).signOut(),
+                  child: const Text('تسجيل الخروج'),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -251,7 +417,10 @@ class _RootGateState extends ConsumerState<RootGate> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(sessionProvider.notifier).bootstrap());
+    Future.microtask(() async {
+      await ref.read(sessionProvider.notifier).bootstrap();
+      await _offerLinkSwitch();
+    });
     if (AppConfig.isConfigured) {
       _sub = Supabase.instance.client.auth.onAuthStateChange.listen((s) {
         if (s.event == AuthChangeEvent.signedOut && mounted) {
@@ -276,6 +445,32 @@ class _RootGateState extends ConsumerState<RootGate> {
     }
   }
 
+  /// An invitation link opened while someone else is signed in on this device: ask before switching accounts.
+  Future<void> _offerLinkSwitch() async {
+    final link = PendingAuthLink.current;
+    PendingAuthLink.current = null;
+    if (link == null || !mounted) return;
+    final auth = Supabase.instance.client.auth;
+    final cur = auth.currentUser;
+    if (cur?.id == link.userId) return;
+    if (cur != null) {
+      final who = cur.isAnonymous ? 'جهاز طفل مرتبط' : (cur.email ?? 'حساب آخر');
+      final ok = await confirmDialog(context, 'التبديل إلى ${link.email}؟',
+          'فتحت رابطاً لحساب ${link.email}، وهذا الجهاز مسجّل الآن باسم $who. '
+          'عند التبديل يُسجَّل خروج $who من هذا الجهاز.',
+          ok: 'التبديل');
+      if (!ok || !mounted) return;
+    }
+    try {
+      await auth.setSession(link.refreshToken);
+    } catch (_) {
+      if (mounted) toast(context, 'انتهت صلاحية الرابط. اطلب من ولي الأمر إرسال الدعوة مرة أخرى.', error: true);
+      return;
+    }
+    _askedInvitePassword = false;
+    await ref.read(sessionProvider.notifier).bootstrap();
+  }
+
   @override
   void dispose() {
     _sub?.cancel();
@@ -289,7 +484,9 @@ class _RootGateState extends ConsumerState<RootGate> {
       AppMode.loading => const SplashScreen(),
       AppMode.unconfigured => const UnconfiguredScreen(),
       AppMode.signedOut => const WelcomeScreen(),
+      AppMode.parentSetup when s.removedFrom != null => RemovedNoticeScreen(familyName: s.removedFrom!),
       AppMode.parentSetup => const SetupWizard(),
+      AppMode.inviteOffer => const InviteOfferScreen(),
       AppMode.parent => const ParentShell(),
       AppMode.childPairing => const PairDeviceScreen(),
       AppMode.childPicker => const ProfilePickerScreen(),
