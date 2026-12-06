@@ -19,6 +19,25 @@ void _manifest() {
   if (!s.contains('android.permission.USE_BIOMETRIC')) {
     s = s.replaceFirst('<application', '<uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application');
   }
+  for (final perm in ['android.permission.POST_NOTIFICATIONS', 'android.permission.RECEIVE_BOOT_COMPLETED']) {
+    if (!s.contains(perm)) {
+      s = s.replaceFirst('<application', '<uses-permission android:name="$perm"/>\n    <application');
+    }
+  }
+  if (!s.contains('ScheduledNotificationReceiver')) {
+    // Daily and weekly reminders (flutter_local_notifications) survive restarts of the phone.
+    s = s.replaceFirst('</application>', '''
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+    </application>''');
+  }
   if (!s.contains('android.permission.INTERNET')) {
     s = s.replaceFirst('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application');
   }
@@ -46,6 +65,11 @@ void _gradle() {
     var s = kts.readAsStringSync();
     s = s.replaceAll(RegExp(r'applicationId = "[^"]*"'), 'applicationId = "com.njoomi.family"');
     s = s.replaceAll(RegExp(r'minSdk = [^\n]+'), 'minSdk = 23');
+    if (!s.contains('isCoreLibraryDesugaringEnabled')) {
+      // flutter_local_notifications needs Java 8+ library desugaring.
+      s = s.replaceFirst(RegExp(r'compileOptions \{'), 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true');
+      s += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n';
+    }
     if (!s.contains('keystoreProperties')) {
       // Imports must come first in a Kotlin script; inside Gradle `java.` means the Java extension, not the package.
       s = 'import java.io.FileInputStream\nimport java.util.Properties\n\n$s';
