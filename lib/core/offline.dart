@@ -3,24 +3,37 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'secure_session_storage.dart' show secureStorage;
 
 /// Read cache for offline viewing (activities, last confirmed balance, rewards).
-/// Contains no secrets: tokens live in secure storage.
+/// It holds children's names and balances, so it is kept in encrypted storage
+/// (Android Keystore / iOS Keychain / WebCrypto), not plain preferences (UAT NJM-021).
 class OfflineCache {
   static Future<void> put(String key, Object value) async {
-    final p = await SharedPreferences.getInstance();
-    await p.setString('cache:$key', jsonEncode({'at': DateTime.now().toIso8601String(), 'v': value}));
+    try {
+      await secureStorage.write(key: 'cache:$key', value: jsonEncode({'at': DateTime.now().toIso8601String(), 'v': value}));
+    } catch (_) {/* caching is best effort */}
   }
 
   static Future<CachedValue?> get(String key) async {
-    final p = await SharedPreferences.getInstance();
-    final s = p.getString('cache:$key');
-    if (s == null) return null;
-    final m = jsonDecode(s) as Map<String, dynamic>;
-    return CachedValue(m['v'], DateTime.parse(m['at'] as String));
+    try {
+      final s = await secureStorage.read(key: 'cache:$key');
+      if (s == null) return null;
+      final m = jsonDecode(s) as Map<String, dynamic>;
+      return CachedValue(m['v'], DateTime.parse(m['at'] as String));
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<void> clearAll() async {
+    try {
+      final all = await secureStorage.readAll();
+      for (final k in all.keys.where((k) => k.startsWith('cache:') || k == OfflineQueue.key)) {
+        await secureStorage.delete(key: k);
+      }
+    } catch (_) {}
+    // Older versions kept the cache in plain preferences: remove what is left there.
     final p = await SharedPreferences.getInstance();
     for (final k in p.getKeys().where((k) => k.startsWith('cache:') || k == OfflineQueue.key)) {
       await p.remove(k);
@@ -79,15 +92,27 @@ class OfflineQueue {
   static const key = 'offline_queue_v1';
 
   static Future<List<QueuedSubmission>> all() async {
-    final p = await SharedPreferences.getInstance();
-    final s = p.getString(key);
+    String? s;
+    try {
+      s = await secureStorage.read(key: key);
+    } catch (_) {}
+    if (s == null) {
+      // Move a queue saved by an older version into encrypted storage.
+      final p = await SharedPreferences.getInstance();
+      s = p.getString(key);
+      if (s != null) {
+        await p.remove(key);
+        try {
+          await secureStorage.write(key: key, value: s);
+        } catch (_) {}
+      }
+    }
     if (s == null) return [];
     return (jsonDecode(s) as List).map((e) => QueuedSubmission.fromJson(Map<String, dynamic>.from(e as Map))).toList();
   }
 
   static Future<void> _save(List<QueuedSubmission> items) async {
-    final p = await SharedPreferences.getInstance();
-    await p.setString(key, jsonEncode(items.map((e) => e.toJson()).toList()));
+    await secureStorage.write(key: key, value: jsonEncode(items.map((e) => e.toJson()).toList()));
   }
 
   static Future<void> add(QueuedSubmission s) async {

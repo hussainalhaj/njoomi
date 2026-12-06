@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/ar.dart';
 import 'countries.dart';
+import '../l10n/lang.dart';
 
 /// Searchable list of every country (Arabic names). Returns the chosen country.
 Future<Country?> pickCountry(BuildContext context) => showModalBottomSheet<Country>(
@@ -33,7 +34,7 @@ class _CountrySheetState extends State<_CountrySheet> {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: TextField(
             autofocus: true,
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'ابحث عن الدولة'),
+            decoration: InputDecoration(prefixIcon: Icon(Icons.search), labelText: tr('ابحث عن الدولة', 'Search for a country')),
             onChanged: (v) => setState(() => q = v),
           ),
         ),
@@ -44,7 +45,7 @@ class _CountrySheetState extends State<_CountrySheet> {
               final x = list[i];
               return ListTile(
                 title: Text(x.name),
-                subtitle: Text(x.zones.length == 1 ? x.zones.first.$2 : '${x.zones.length} مناطق زمنية'),
+                subtitle: Text(x.zones.length == 1 ? x.zones.first.$2 : tr('${x.zones.length} مناطق زمنية', '${x.zones.length} time zones')),
                 onTap: () => Navigator.pop(context, x),
               );
             },
@@ -75,7 +76,7 @@ class CountryTimeZoneFields extends StatelessWidget {
           if (picked != null) onChanged(picked.code, picked.zones.first.$1);
         },
         child: InputDecorator(
-          decoration: const InputDecoration(labelText: Ar.country, suffixIcon: Icon(Icons.arrow_drop_down)),
+          decoration: InputDecoration(labelText: Ar.country, suffixIcon: Icon(Icons.arrow_drop_down)),
           child: Text(c?.name ?? country),
         ),
       ),
@@ -85,13 +86,13 @@ class CountryTimeZoneFields extends StatelessWidget {
           key: ValueKey('tz-$country'),
           value: zoneValue,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: Ar.timeZone, helperText: 'يُحدد بداية اليوم الجديد للأنشطة'),
+          decoration: InputDecoration(labelText: Ar.timeZone, helperText: tr('يُحدد بداية اليوم الجديد للأنشطة', 'Sets when a new activity day starts')),
           items: [for (final z in zones) DropdownMenuItem(value: z.$1, child: Text(z.$2, overflow: TextOverflow.ellipsis))],
           onChanged: (v) => onChanged(country, v!),
         )
       else
         InputDecorator(
-          decoration: const InputDecoration(labelText: Ar.timeZone, helperText: 'يُحدد بداية اليوم الجديد للأنشطة'),
+          decoration: InputDecoration(labelText: Ar.timeZone, helperText: tr('يُحدد بداية اليوم الجديد للأنشطة', 'Sets when a new activity day starts')),
           child: Text(zones.isEmpty ? timeZone : zones.first.$2),
         ),
     ]);

@@ -7,7 +7,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'api.dart';
 import 'config.dart';
 import 'offline.dart';
+import 'reminders.dart';
 import 'secure_session_storage.dart';
+import '../l10n/lang.dart';
 
 enum AppMode { loading, unconfigured, signedOut, parentSetup, inviteOffer, parent, childPairing, childPicker, child }
 
@@ -166,6 +168,7 @@ class SessionController extends StateNotifier<SessionState> {
     } catch (_) {}
     await OfflineCache.clearAll();
     await ParkedChildSession.clear();
+    await Reminders.cancelAll();
     state = const SessionState(AppMode.signedOut);
   }
 
@@ -179,7 +182,7 @@ class SessionController extends StateNotifier<SessionState> {
     }
     final clean = code.toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
     try {
-      final r = await api.rpc('redeem_pairing_code', {'p_code': clean, 'p_label': kIsWeb ? 'آيباد / متصفح' : 'Android'});
+      final r = await api.rpc('redeem_pairing_code', {'p_code': clean, 'p_label': kIsWeb ? tr('آيباد / متصفح', 'iPad / browser') : 'Android'});
       if (r is Map && r['error'] != null) throw AppException(r['error'] as String);
     } catch (e) {
       // A device that could not pair keeps no temporary login behind (UAT NJM-009).

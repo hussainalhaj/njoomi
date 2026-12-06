@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/ar.dart';
+import '../l10n/lang.dart';
 import 'api.dart';
 import 'format.dart';
 import 'media.dart';
@@ -126,8 +128,9 @@ class LoadingView extends StatelessWidget {
 }
 
 class EmptyView extends StatelessWidget {
-  const EmptyView({super.key, this.text = Ar.nothingHere, this.icon = Icons.star_border_rounded, this.action});
-  final String text;
+  const EmptyView({super.key, String? text, this.icon = Icons.star_border_rounded, this.action}) : _text = text;
+  final String? _text;
+  String get text => _text ?? Ar.nothingHere;
   final IconData icon;
   final Widget? action;
   @override
@@ -152,7 +155,7 @@ class ErrorView extends StatelessWidget {
   Widget build(BuildContext context) => EmptyView(
         text: mapError(error).message,
         icon: mapError(error).isNetwork ? Icons.wifi_off_rounded : Icons.error_outline_rounded,
-        action: onRetry == null ? null : OutlinedButton(onPressed: onRetry, child: const Text(Ar.retry)),
+        action: onRetry == null ? null : OutlinedButton(onPressed: onRetry, child: Text(Ar.retry)),
       );
 }
 
@@ -228,18 +231,18 @@ Future<T?> guard<T>(BuildContext context, Future<T> Function() action, {String? 
 }
 
 Future<bool> confirmDialog(BuildContext context, String title, String body,
-    {String ok = Ar.confirm, bool destructive = false}) async {
+    {String? ok, bool destructive = false}) async {
   final r = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
       title: Text(title),
       content: Text(body),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text(Ar.cancel)),
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(Ar.cancel)),
         FilledButton(
           style: destructive ? FilledButton.styleFrom(backgroundColor: Brand.danger) : null,
           onPressed: () => Navigator.pop(c, true),
-          child: Text(ok),
+          child: Text(ok ?? Ar.confirm),
         ),
       ],
     ),
@@ -248,7 +251,7 @@ Future<bool> confirmDialog(BuildContext context, String title, String body,
 }
 
 Future<String?> promptText(BuildContext context, String title,
-    {String label = Ar.reason, String initial = '', bool requiredField = true, TextInputType? keyboard}) async {
+    {String? label, String initial = '', bool requiredField = true, TextInputType? keyboard}) async {
   final ctl = TextEditingController(text: initial);
   final key = GlobalKey<FormState>();
   return showDialog<String>(
@@ -261,17 +264,17 @@ Future<String?> promptText(BuildContext context, String title,
           controller: ctl,
           autofocus: true,
           keyboardType: keyboard,
-          decoration: InputDecoration(labelText: label),
+          decoration: InputDecoration(labelText: label ?? Ar.reason),
           validator: (v) => requiredField && (v == null || v.trim().length < 2) ? Ar.required : null,
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: const Text(Ar.cancel)),
+        TextButton(onPressed: () => Navigator.pop(c), child: Text(Ar.cancel)),
         FilledButton(
             onPressed: () {
               if (key.currentState!.validate()) Navigator.pop(c, ctl.text.trim());
             },
-            child: const Text(Ar.confirm)),
+            child: Text(Ar.confirm)),
       ],
     ),
   );
@@ -386,3 +389,20 @@ class MascotBackground extends StatelessWidget {
       ]);
 }
 
+
+
+/// Switches between العربية and English (UAT NJM-012).
+class LanguageButton extends ConsumerWidget {
+  const LanguageButton({super.key, this.compact = false});
+  final bool compact;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final en = ref.watch(langProvider) == 'en';
+    return TextButton.icon(
+      key: const Key('language-button'),
+      onPressed: () => setLanguage(ref, en ? 'ar' : 'en'),
+      icon: const Icon(Icons.translate),
+      label: Text(en ? 'العربية' : 'English'),
+    );
+  }
+}
