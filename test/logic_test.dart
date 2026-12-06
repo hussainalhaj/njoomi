@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:njoomi/core/api.dart';
@@ -12,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('activity status', () {
     Map<String, dynamic> a({int approved = 0, int pending = 0, int max = 1, String? day, String? note}) => {
           'approved': approved, 'pending': pending, 'max_per_period': max, 'day_status': day, 'last_review_note': note,
@@ -53,7 +55,10 @@ void main() {
   });
 
   group('offline queue', () {
-    setUp(() => SharedPreferences.setMockInitialValues({}));
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+    });
 
     test('same idempotency key is queued once and survives serialization', () async {
       final q = QueuedSubmission(idem: 'k1', childId: 'c', activityId: 'a', localDate: '2026-12-05',
