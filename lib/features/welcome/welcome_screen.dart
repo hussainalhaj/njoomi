@@ -23,9 +23,13 @@ class _NjoomiIntroState extends State<NjoomiIntro> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer(widget.skipDelay, () {
-      if (mounted) setState(() => showSkip = true);
-    });
+    if (widget.skipDelay == Duration.zero) {
+      showSkip = true;
+    } else {
+      _timer = Timer(widget.skipDelay, () {
+        if (mounted) setState(() => showSkip = true);
+      });
+    }
   }
 
   @override
@@ -42,14 +46,19 @@ class _NjoomiIntroState extends State<NjoomiIntro> {
       child: Scaffold(
         backgroundColor: const Color(0xFF026F63),
         body: Stack(fit: StackFit.expand, children: [
-          Semantics(
+          // Once skipping is allowed, a tap anywhere on the picture continues too.
+          GestureDetector(
+            onTap: () {
+              if (showSkip) widget.onDone();
+            },
+            child: Semantics(
             label: '${Ar.appName} – كل إنجاز يستاهل نجمة',
             image: true,
             // Portrait fills the screen; landscape (iPad on its side, desktop) shows the whole picture.
             child: Image.asset('assets/welcome/welcome.jpg',
                 fit: MediaQuery.of(context).size.aspectRatio > 0.8 ? BoxFit.contain : BoxFit.cover,
                 alignment: Alignment.topCenter),
-          ),
+          )),
           PositionedDirectional(
             end: 16,
             top: pad.top + 12,
