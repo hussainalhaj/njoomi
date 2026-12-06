@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/session.dart';
 import '../../core/widgets.dart';
+import '../../l10n/lang.dart';
 
 /// Shown to a parent who has no family yet but was invited by email (UAT NJM-006):
 /// nothing is shared with them until they tap Accept.
@@ -19,8 +20,8 @@ class _InviteOfferScreenState extends ConsumerState<InviteOfferScreen> {
 
   Future<void> _answer(bool accept) async {
     if (!accept &&
-        !await confirmDialog(context, 'رفض الدعوة', 'لن تنضم إلى هذه العائلة. يمكنك إنشاء عائلتك الخاصة بدلاً من ذلك.',
-            ok: 'رفض', destructive: true)) {
+        !await confirmDialog(context, tr('رفض الدعوة', 'Decline invitation'), tr('لن تنضم إلى هذه العائلة. يمكنك إنشاء عائلتك الخاصة بدلاً من ذلك.', 'You will not join this family. You can create your own family instead.'),
+            ok: tr('رفض', 'Decline'), destructive: true)) {
       return;
     }
     if (!mounted) return;
@@ -51,13 +52,13 @@ class _InviteOfferScreenState extends ConsumerState<InviteOfferScreen> {
                   const SizedBox(height: 24),
                   Icon(Icons.family_restroom, size: 64, color: scheme.primary),
                   const SizedBox(height: 12),
-                  Text('${inv['inviter_name'] ?? 'ولي أمر'} دعاك للانضمام إلى ${inv['family_name'] ?? 'عائلته'}',
+                  Text(tr('${inv['inviter_name'] ?? 'ولي أمر'} دعاك للانضمام إلى ${inv['family_name'] ?? 'عائلته'}', '${inv['inviter_name'] ?? 'A parent'} invited you to join ${inv['family_name'] ?? 'their family'}'),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                   const SizedBox(height: 12),
-                  const Text(
-                    'عند القبول سترى الأطفال ونجومهم ومكافآتهم، وتستطيع الموافقة على المهام والمكافآت. '
-                    'إذا لم تكن تعرف صاحب الدعوة فاضغط «رفض».',
+                  Text(
+                    tr('عند القبول سترى الأطفال ونجومهم ومكافآتهم، وتستطيع الموافقة على المهام والمكافآت. '
+                    'إذا لم تكن تعرف صاحب الدعوة فاضغط «رفض».', 'When you accept, you will see the children, their stars and rewards, and you can approve tasks and rewards. If you do not know who sent the invitation, tap Decline.'),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 28),
@@ -65,19 +66,19 @@ class _InviteOfferScreenState extends ConsumerState<InviteOfferScreen> {
                     key: const Key('invite-accept'),
                     onPressed: _busy ? null : () => _answer(true),
                     icon: const Icon(Icons.check),
-                    label: const Text('قبول الانضمام'),
+                    label: Text(tr('قبول الانضمام', 'Accept and join')),
                   ),
                   const SizedBox(height: 10),
                   OutlinedButton.icon(
                     key: const Key('invite-decline'),
                     onPressed: _busy ? null : () => _answer(false),
                     icon: const Icon(Icons.close),
-                    label: const Text('رفض'),
+                    label: Text(tr('رفض', 'Decline')),
                   ),
                   const SizedBox(height: 18),
                   TextButton(
                     onPressed: _busy ? null : () => ref.read(sessionProvider.notifier).signOut(),
-                    child: const Text('تسجيل الخروج'),
+                    child: Text(tr('تسجيل الخروج', 'Sign out')),
                   ),
                 ]),
               ),
@@ -102,7 +103,7 @@ class _RemovedBanner extends StatelessWidget {
             Icon(Icons.info_outline, color: Theme.of(context).colorScheme.onErrorContainer),
             const SizedBox(width: 12),
             Expanded(
-              child: Text('لم تعد لديك صلاحية الوصول إلى $familyName. أزالك مالك العائلة من قائمة أولياء الأمور.',
+              child: Text(tr('لم تعد لديك صلاحية الوصول إلى $familyName. أزالك مالك العائلة من قائمة أولياء الأمور.', 'You no longer have access to $familyName. The family owner removed you from the list of parents.'),
                   style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontWeight: FontWeight.w700)),
             ),
           ]),
@@ -125,20 +126,20 @@ class RemovedNoticeScreen extends ConsumerWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Icon(Icons.no_accounts_outlined, size: 72, color: Theme.of(context).colorScheme.primary),
                   const SizedBox(height: 16),
-                  Text('لم تعد لديك صلاحية الوصول إلى $familyName', textAlign: TextAlign.center,
+                  Text(tr('لم تعد لديك صلاحية الوصول إلى $familyName', 'You no longer have access to $familyName'), textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                   const SizedBox(height: 12),
-                  const Text('أزالك مالك العائلة من قائمة أولياء الأمور، لذلك لم تعد ترى الأطفال أو بياناتهم. '
-                      'يمكنك إنشاء عائلة جديدة، أو طلب دعوة جديدة من مالك العائلة.', textAlign: TextAlign.center),
+                  Text(tr('أزالك مالك العائلة من قائمة أولياء الأمور، لذلك لم تعد ترى الأطفال أو بياناتهم. '
+                      'يمكنك إنشاء عائلة جديدة، أو طلب دعوة جديدة من مالك العائلة.', 'The family owner removed you from the list of parents, so you no longer see the children or their data. You can create a new family, or ask the family owner for a new invitation.'), textAlign: TextAlign.center),
                   const SizedBox(height: 28),
                   FilledButton(
                     onPressed: () => ref.read(sessionProvider.notifier).clearRemovalNotice(),
-                    child: const Text('إنشاء عائلة جديدة'),
+                    child: Text(tr('إنشاء عائلة جديدة', 'Create a new family')),
                   ),
                   const SizedBox(height: 10),
                   TextButton(
                     onPressed: () => ref.read(sessionProvider.notifier).signOut(),
-                    child: const Text('تسجيل الخروج'),
+                    child: Text(tr('تسجيل الخروج', 'Sign out')),
                   ),
                 ]),
               ),

@@ -9,6 +9,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import 'device_screens.dart';
+import '../../l10n/lang.dart';
 
 /// First screen after the intro: choose to continue as a parent or as a child.
 class WelcomeScreen extends ConsumerWidget {
@@ -24,9 +25,10 @@ class WelcomeScreen extends ConsumerWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Align(alignment: AlignmentDirectional.centerEnd, child: LanguageButton()),
                 const BrandMark(size: 80),
                 const SizedBox(height: 28),
-                Text('أهلاً بك! من أنت؟', textAlign: TextAlign.center,
+                Text(tr('أهلاً بك! من أنت؟', 'Welcome! Who are you?'), textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 24),
                 if (err != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(err, textAlign: TextAlign.center)),
@@ -35,8 +37,8 @@ class WelcomeScreen extends ConsumerWidget {
                     child: _RoleCard(
                       key: const Key('role-parent'),
                       image: 'assets/welcome/parents.png',
-                      label: 'ولي الأمر',
-                      hint: 'تسجيل الدخول أو إنشاء حساب',
+                      label: tr('ولي الأمر', 'Parent'),
+                      hint: tr('تسجيل الدخول أو إنشاء حساب', 'Sign in or create an account'),
                       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
                     ),
                   ),
@@ -45,8 +47,8 @@ class WelcomeScreen extends ConsumerWidget {
                     child: _RoleCard(
                       key: const Key('role-child'),
                       image: 'assets/welcome/ali_face.png',
-                      label: 'الطفل',
-                      hint: 'أدخل رمز جهازك',
+                      label: tr('الطفل', 'Child'),
+                      hint: tr('أدخل رمز جهازك', 'Enter your device code'),
                       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PairDeviceScreen())),
                     ),
                   ),
@@ -98,7 +100,7 @@ class _RoleCard extends StatelessWidget {
 }
 
 String? _emailValidator(String? v) =>
-    v == null || !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim()) ? 'أدخل بريداً إلكترونياً صحيحاً' : null;
+    v == null || !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim()) ? tr('أدخل بريداً إلكترونياً صحيحاً', 'Enter a valid email address') : null;
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key, this.onChildDevice = false});
@@ -159,7 +161,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 keyboardType: TextInputType.emailAddress,
                 textDirection: TextDirection.ltr,
                 autofillHints: const [AutofillHints.email],
-                decoration: const InputDecoration(labelText: Ar.email, prefixIcon: Icon(Icons.email_outlined)),
+                decoration: InputDecoration(labelText: Ar.email, prefixIcon: Icon(Icons.email_outlined)),
                 validator: _emailValidator,
               ),
               const SizedBox(height: 14),
@@ -172,7 +174,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   labelText: Ar.password,
                   prefixIcon: const Icon(Icons.lock_outline),
                   suffixIcon: IconButton(
-                    tooltip: _obscure ? 'إظهار' : 'إخفاء',
+                    tooltip: _obscure ? tr('إظهار', 'Show') : tr('إخفاء', 'Hide'),
                     icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
                     onPressed: () => setState(() => _obscure = !_obscure),
                   ),
@@ -184,20 +186,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ForgotPasswordScreen())),
-                  child: const Text(Ar.forgotPassword),
+                  child: Text(Ar.forgotPassword),
                 ),
               ),
               const SizedBox(height: 12),
               FilledButton(onPressed: _busy ? null : _submit,
-                  child: _busy ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Text(Ar.login)),
+                  child: _busy ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : Text(Ar.login)),
               if (!widget.onChildDevice) ...[
                 const SizedBox(height: 18),
                 Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  const Text('ما عندك حساب بعد؟'),
+                  Text(tr('ما عندك حساب بعد؟', 'No account yet?')),
                   TextButton(
                     key: const Key('go-register'),
                     onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const RegisterScreen())),
-                    child: const Text('اضغط هنا للتسجيل', style: TextStyle(fontWeight: FontWeight.w800)),
+                    child: Text(tr('اضغط هنا للتسجيل', 'Click here to register'), style: TextStyle(fontWeight: FontWeight.w800)),
                   ),
                 ]),
               ],
@@ -224,7 +226,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
     if (!_agreed) {
-      toast(context, 'يجب الموافقة على سياسة الخصوصية وشروط الاستخدام', error: true);
+      toast(context, tr('يجب الموافقة على سياسة الخصوصية وشروط الاستخدام', 'You must accept the Privacy Policy and Terms of Use'), error: true);
       return;
     }
     setState(() => _busy = true);
@@ -236,9 +238,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       await showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('تأكيد البريد الإلكتروني'),
-          content: const Text(Ar.checkEmail),
-          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text(Ar.done))],
+          title: Text(tr('تأكيد البريد الإلكتروني', 'Confirm email')),
+          content: Text(Ar.checkEmail),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(Ar.done))],
         ),
       );
       if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen()));
@@ -265,20 +267,20 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text(Ar.createAccount)),
+        appBar: AppBar(title: Text(Ar.createAccount)),
         body: MascotBackground(child: SafeArea(
           child: Form(
             key: _form,
             child: ListView(padding: const EdgeInsets.all(24), children: [
-              Text('حساب ولي الأمر', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+              Text(tr('حساب ولي الأمر', 'Parent account'), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
-              const Text('لا يحتاج الأطفال إلى بريد إلكتروني. ستربط أجهزتهم لاحقاً برمز.'),
+              Text(tr('لا يحتاج الأطفال إلى بريد إلكتروني. ستربط أجهزتهم لاحقاً برمز.', 'Children do not need an email. You will link their devices later with a code.')),
               const SizedBox(height: 20),
               TextFormField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
                 textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(labelText: Ar.email, prefixIcon: Icon(Icons.email_outlined)),
+                decoration: InputDecoration(labelText: Ar.email, prefixIcon: Icon(Icons.email_outlined)),
                 validator: _emailValidator,
               ),
               const SizedBox(height: 14),
@@ -286,10 +288,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 controller: _pass,
                 obscureText: _obscure,
                 textDirection: TextDirection.ltr,
-                decoration: InputDecoration(labelText: Ar.password, helperText: '8 أحرف على الأقل، وتتضمن رقماً',
+                decoration: InputDecoration(labelText: Ar.password, helperText: tr('8 أحرف على الأقل، وتتضمن رقماً', 'At least 8 characters, including a number'),
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
-                      tooltip: _obscure ? 'إظهار' : 'إخفاء',
+                      tooltip: _obscure ? tr('إظهار', 'Show') : tr('إخفاء', 'Hide'),
                       icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
                       onPressed: () => setState(() => _obscure = !_obscure),
                     )),
@@ -302,8 +304,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 controller: _pass2,
                 obscureText: _obscure,
                 textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور', prefixIcon: Icon(Icons.lock_outline)),
-                validator: (v) => v != _pass.text ? 'كلمتا المرور غير متطابقتين' : null,
+                decoration: InputDecoration(labelText: tr('تأكيد كلمة المرور', 'Confirm password'), prefixIcon: Icon(Icons.lock_outline)),
+                validator: (v) => v != _pass.text ? tr('كلمتا المرور غير متطابقتين', 'The passwords do not match') : null,
               ),
               const SizedBox(height: 10),
               CheckboxListTile(
@@ -311,22 +313,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
                 onChanged: (v) => setState(() => _agreed = v ?? false),
-                title: const Text('أوافق على سياسة الخصوصية وشروط الاستخدام، وأنا ولي الأمر المسؤول عن حسابات أطفالي.'),
+                title: Text(tr('أوافق على سياسة الخصوصية وشروط الاستخدام، وأنا ولي الأمر المسؤول عن حسابات أطفالي.', 'I accept the Privacy Policy and Terms of Use, and I am the parent responsible for my children\'s accounts.')),
               ),
               TextButton(
                 onPressed: () => showModalBottomSheet<void>(context: context, isScrollControlled: true,
                     builder: (_) => const PolicySheet()),
-                child: const Text('قراءة سياسة الخصوصية وشروط الاستخدام'),
+                child: Text(tr('قراءة سياسة الخصوصية وشروط الاستخدام', 'Read the Privacy Policy and Terms of Use')),
               ),
               const SizedBox(height: 12),
               FilledButton(onPressed: _busy ? null : _submit,
-                  child: _busy ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Text(Ar.createAccount)),
+                  child: _busy ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : Text(Ar.createAccount)),
               const SizedBox(height: 16),
               Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                const Text('عندك حساب؟'),
+                Text(tr('عندك حساب؟', 'Already have an account?')),
                 TextButton(
                   onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
-                  child: const Text('تسجيل الدخول', style: TextStyle(fontWeight: FontWeight.w800)),
+                  child: Text(tr('تسجيل الدخول', 'Sign in'), style: TextStyle(fontWeight: FontWeight.w800)),
                 ),
               ]),
             ]),
@@ -348,14 +350,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text(Ar.forgotPassword)),
+        appBar: AppBar(title: Text(Ar.forgotPassword)),
         body: Form(
           key: _form,
           child: ListView(padding: const EdgeInsets.all(24), children: [
-            const Text('أدخل بريدك الإلكتروني وسنرسل لك رابطاً لإعادة تعيين كلمة المرور.'),
+            Text(tr('أدخل بريدك الإلكتروني وسنرسل لك رابطاً لإعادة تعيين كلمة المرور.', 'Enter your email and we will send you a link to reset your password.')),
             const SizedBox(height: 16),
             TextFormField(controller: _email, textDirection: TextDirection.ltr, keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: Ar.email), validator: _emailValidator),
+                decoration: InputDecoration(labelText: Ar.email), validator: _emailValidator),
             const SizedBox(height: 20),
             FilledButton(
               onPressed: _busy
@@ -374,7 +376,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                         Navigator.pop(context);
                       }
                     },
-              child: const Text('إرسال الرابط'),
+              child: Text(tr('إرسال الرابط', 'Send link')),
             ),
           ]),
         ),
@@ -405,7 +407,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
         canPop: !widget.invited,
         child: Scaffold(
           appBar: AppBar(
-            title: Text(widget.invited ? 'أهلاً بك في نجومي' : 'كلمة مرور جديدة'),
+            title: Text(widget.invited ? tr('أهلاً بك في نجومي', 'Welcome to NJOOMI') : tr('كلمة مرور جديدة', 'New password')),
             automaticallyImplyLeading: !widget.invited,
           ),
           body: MascotBackground(
@@ -413,7 +415,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
               if (widget.invited) ...[
                 const BrandMark(size: 72),
                 const SizedBox(height: 16),
-                const Text('تمت دعوتك لمتابعة أطفال عائلتك. أنشئ كلمة مرور لحسابك لتدخل بها لاحقاً من أي جهاز.',
+                Text(tr('تمت دعوتك لمتابعة أطفال عائلتك. أنشئ كلمة مرور لحسابك لتدخل بها لاحقاً من أي جهاز.', 'You were invited to follow your family\'s children. Create a password for your account so you can sign in later from any device.'),
                     textAlign: TextAlign.center),
                 const SizedBox(height: 8),
                 Text(Supabase.instance.client.auth.currentUser?.email ?? '',
@@ -422,11 +424,11 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                 const SizedBox(height: 20),
               ],
               TextField(controller: _p, obscureText: true, textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(labelText: Ar.password, helperText: '8 أحرف على الأقل، وتتضمن رقماً',
+                  decoration: InputDecoration(labelText: Ar.password, helperText: tr('8 أحرف على الأقل، وتتضمن رقماً', 'At least 8 characters, including a number'),
                       prefixIcon: Icon(Icons.lock_outline))),
               const SizedBox(height: 14),
               TextField(controller: _p2, obscureText: true, textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور', prefixIcon: Icon(Icons.lock_outline))),
+                  decoration: InputDecoration(labelText: tr('تأكيد كلمة المرور', 'Confirm password'), prefixIcon: Icon(Icons.lock_outline))),
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: () async {
@@ -435,7 +437,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                     return;
                   }
                   if (_p.text != _p2.text) {
-                    toast(context, 'كلمتا المرور غير متطابقتين', error: true);
+                    toast(context, tr('كلمتا المرور غير متطابقتين', 'The passwords do not match'), error: true);
                     return;
                   }
                   final ok = await guard(context, () async {
@@ -448,7 +450,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                       throw mapError(e);
                     }
                     return true;
-                  }, success: widget.invited ? 'تم إنشاء حسابك' : 'تم تغيير كلمة المرور');
+                  }, success: widget.invited ? tr('تم إنشاء حسابك', 'Your account is ready') : tr('تم تغيير كلمة المرور', 'Password changed'));
                   if (ok == true) {
                     _p.clear();
                     _p2.clear();
@@ -457,7 +459,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                   }
                   if (ok == true && context.mounted) Navigator.pop(context);
                 },
-                child: Text(widget.invited ? 'إنشاء كلمة المرور والدخول' : Ar.save),
+                child: Text(widget.invited ? tr('إنشاء كلمة المرور والدخول', 'Create password and continue') : Ar.save),
               ),
             ]),
           ),
@@ -471,22 +473,22 @@ class PolicySheet extends StatelessWidget {
   Widget build(BuildContext context) => DraggableScrollableSheet(
         expand: false,
         initialChildSize: 0.85,
-        builder: (c, sc) => ListView(controller: sc, padding: const EdgeInsets.all(24), children: const [
-          Text('سياسة الخصوصية (مسودة)', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        builder: (c, sc) => ListView(controller: sc, padding: const EdgeInsets.all(24), children: [
+          Text(tr('سياسة الخصوصية', 'Privacy Policy'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           SizedBox(height: 12),
           Text(
-              '• نجمع فقط ما يلزم لتشغيل التطبيق: بريد ولي الأمر، أسماء الأطفال وأعمارهم الاختيارية، الأنشطة والنجوم والمكافآت، وصور اختيارية.\n'
+              tr('• نجمع فقط ما يلزم لتشغيل التطبيق: بريد ولي الأمر، أسماء الأطفال وأعمارهم الاختيارية، الأنشطة والنجوم والمكافآت، وصور اختيارية.\n'
               '• لا إعلانات، ولا تتبع سلوكي من أطراف ثالثة، ولا تتبع للموقع، ولا ملفات عامة للأطفال، ولا مراسلة بين الأطفال.\n'
               '• بيانات كل عائلة معزولة تماماً عن العائلات الأخرى، والصور محفوظة في تخزين خاص.\n'
               '• يمكن لولي الأمر تصدير بيانات العائلة أو حذفها نهائياً في أي وقت من الإعدادات.\n'
-              '• النجوم وحدات تشجيعية داخل العائلة لا تُشترى ولا تُباع؛ المكافآت النقدية يقدّمها ولي الأمر بنفسه خارج التطبيق.'),
+              '• النجوم وحدات تشجيعية داخل العائلة لا تُشترى ولا تُباع؛ المكافآت النقدية يقدّمها ولي الأمر بنفسه خارج التطبيق.', '• We collect only what the app needs to work: the parent\'s email, children\'s names and optional ages, activities, stars and rewards, and optional photos.\n' '• No ads, no third-party behavioural tracking, no location tracking, no public child profiles and no messaging between children.\n' '• Each family\'s data is fully separated from other families, and photos are kept in private storage.\n' '• The family owner can export the family\'s data or delete it permanently at any time from Settings.\n' '• Stars are encouragement units inside the family and cannot be bought or sold; cash rewards are given by the parent personally, outside the app.')),
           SizedBox(height: 20),
-          Text('شروط الاستخدام (مسودة)', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          Text(tr('شروط الاستخدام', 'Terms of Use'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           SizedBox(height: 12),
           Text(
-              '• يُنشئ ولي الأمر حسابات الأطفال ويتحمل مسؤوليتها.\n'
+              tr('• يُنشئ ولي الأمر حسابات الأطفال ويتحمل مسؤوليتها.\n'
               '• لا يجوز ربط الاحتياجات الأساسية للطفل بالنجوم.\n'
-              '• هذه نصوص أولية تحتاج إلى مراجعة قانونية قبل النشر العام.'),
+              '• يستطيع مالك العائلة حذف حسابه وكل بيانات العائلة وصورها نهائياً في أي وقت من الإعدادات.', '• The parent creates the children\'s accounts and is responsible for them.\n' '• A child\'s basic needs must never be tied to stars.\n' '• The family owner can permanently delete their account and all family data and photos at any time from Settings.')),
         ]),
       );
 }
