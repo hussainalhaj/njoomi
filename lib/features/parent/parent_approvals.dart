@@ -115,7 +115,7 @@ class _ApprovalsScreenState extends ConsumerState<ApprovalsScreen> {
                 child: CheckboxListTile(
                   value: selected.contains(s['id']),
                   onChanged: (v) => setState(() => v! ? selected.add(s['id'] as String) : selected.remove(s['id'])),
-                  secondary: Icon(iconFor(act['icon'] as String?), color: Brand.emerald),
+                  secondary: Icon(iconFor(act['icon'] as String?), color: Theme.of(context).colorScheme.primary),
                   title: Text('${fam.childName(s['child_id'] as String?)} – ${act['name'] ?? ''}',
                       style: const TextStyle(fontWeight: FontWeight.w800)),
                   subtitle: Text([

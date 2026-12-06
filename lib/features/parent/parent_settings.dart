@@ -33,11 +33,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<_SettingsData> _load() async {
     final fid = ref.read(familyProvider).familyId;
-    final s = (await api.select('family_settings', eq: {'family_id': fid})).first;
-    final f = (await api.select('families', eq: {'id': fid})).first;
-    final members = await api.select('family_members', eq: {'family_id': fid});
-    final holidays = await api.select('holidays', order: 'start_date');
-    return _SettingsData(s, f, members, holidays);
+    // Load in parallel instead of one after another.
+    final r = await Future.wait([
+      api.select('family_settings', eq: {'family_id': fid}),
+      api.select('families', eq: {'id': fid}),
+      api.select('family_members', eq: {'family_id': fid}),
+      api.select('holidays', order: 'start_date'),
+    ]);
+    return _SettingsData(r[0].first, r[1].first, r[2], r[3]);
   }
 
   Future<void> _patch(Map<String, dynamic> p) async {
@@ -205,7 +208,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ListTile(
                 key: const Key('link-parent'),
-                leading: const Icon(Icons.family_restroom, color: Brand.emerald),
+                leading: Icon(Icons.family_restroom, color: Theme.of(context).colorScheme.primary),
                 title: const Text('ربط حساب ولي أمر آخر', style: TextStyle(fontWeight: FontWeight.w800)),
                 subtitle: const Text('أرسل دعوة بالبريد ليتابع الأطفال ويدير نجومهم معك'),
                 trailing: const Icon(Icons.chevron_left),

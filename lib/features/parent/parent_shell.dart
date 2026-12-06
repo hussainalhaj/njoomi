@@ -371,7 +371,7 @@ class ParentNotifications extends ConsumerWidget {
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (c, i) => Card(
                     child: ListTile(
-                      leading: Icon(rows[i]['kind'] == 'redemption' ? Icons.redeem : Icons.fact_check, color: Brand.emerald),
+                      leading: Icon(rows[i]['kind'] == 'redemption' ? Icons.redeem : Icons.fact_check, color: Theme.of(context).colorScheme.primary),
                       title: Text(rows[i]['body'] as String, style: TextStyle(
                           fontWeight: rows[i]['read_at'] == null ? FontWeight.w800 : FontWeight.w500)),
                       subtitle: Text(timeLabel(rows[i]['created_at'])),

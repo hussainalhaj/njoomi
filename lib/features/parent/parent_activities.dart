@@ -87,7 +87,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                   Card(
                     margin: const EdgeInsets.only(bottom: 8),
                     child: ListTile(
-                      leading: Icon(iconFor(a['icon'] as String?), color: a['is_active'] == true ? Brand.emerald : Colors.grey),
+                      leading: Icon(iconFor(a['icon'] as String?), color: a['is_active'] == true ? Theme.of(context).colorScheme.primary : Colors.grey),
                       title: Text(a['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text([
                         (a['frequency_label'] as String?) ?? Ar.kinds[a['kind']] ?? '',

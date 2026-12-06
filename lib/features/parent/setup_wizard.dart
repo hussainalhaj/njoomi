@@ -242,7 +242,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Icon(iconFor(t['icon'] as String?), color: Brand.emerald),
+                  Icon(iconFor(t['icon'] as String?), color: Theme.of(context).colorScheme.primary),
                   const SizedBox(width: 8),
                   Expanded(child: Text(t['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800))),
                   StarCount(asInt(t['default_points']), size: 14),

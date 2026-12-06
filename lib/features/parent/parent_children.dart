@@ -197,7 +197,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        leading: Icon(iconFor(a['icon'] as String?), color: Brand.emerald),
+        leading: Icon(iconFor(a['icon'] as String?), color: Theme.of(context).colorScheme.primary),
         title: Text(a['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Padding(padding: const EdgeInsets.only(top: 4), child: Row(children: [StatusChip(st), const SizedBox(width: 8),
           StarCount(asInt(a['points']), size: 13)])),
