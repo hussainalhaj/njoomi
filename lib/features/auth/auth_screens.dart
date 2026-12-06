@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -87,7 +88,7 @@ class _RoleCard extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(label, textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Brand.emerald)),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
               const SizedBox(height: 4),
               Text(hint, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
             ]),
@@ -127,7 +128,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
     if (!mounted) return;
     setState(() => _busy = false);
-    if (ok == true) Navigator.of(context).popUntil((r) => r.isFirst);
+    if (ok == true) {
+      // Leave nothing typed behind on a shared device (the web keeps text fields in the page).
+      _pass.clear();
+      _email.clear();
+      FocusManager.instance.primaryFocus?.unfocus();
+      TextInput.finishAutofillContext(shouldSave: false);
+      Navigator.of(context).popUntil((r) => r.isFirst);
+    }
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _pass.dispose();
+    super.dispose();
   }
 
   @override
@@ -201,6 +216,7 @@ class RegisterScreen extends ConsumerStatefulWidget {
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
+  bool _obscure = true;
   final _pass = TextEditingController();
   final _pass2 = TextEditingController();
   bool _busy = false, _agreed = false;
@@ -251,16 +267,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               const SizedBox(height: 14),
               TextFormField(
                 controller: _pass,
-                obscureText: true,
+                obscureText: _obscure,
                 textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(labelText: Ar.password, helperText: '8 أحرف على الأقل، وتتضمن رقماً',
-                    prefixIcon: Icon(Icons.lock_outline)),
-                validator: (v) => (v ?? '').length < 8 || !RegExp(r'\d').hasMatch(v!) ? Ar.errors['weak_password'] : null,
+                decoration: InputDecoration(labelText: Ar.password, helperText: '8 أحرف على الأقل، وتتضمن رقماً',
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    suffixIcon: IconButton(
+                      tooltip: _obscure ? 'إظهار' : 'إخفاء',
+                      icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                      onPressed: () => setState(() => _obscure = !_obscure),
+                    )),
+                validator: (v) => (v ?? '').isEmpty
+                    ? Ar.required
+                    : v!.length < 8 || !RegExp(r'\d').hasMatch(v) ? Ar.errors['weak_password'] : null,
               ),
               const SizedBox(height: 14),
               TextFormField(
                 controller: _pass2,
-                obscureText: true,
+                obscureText: _obscure,
                 textDirection: TextDirection.ltr,
                 decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور', prefixIcon: Icon(Icons.lock_outline)),
                 validator: (v) => v != _pass.text ? 'كلمتا المرور غير متطابقتين' : null,
@@ -426,7 +449,7 @@ class PolicySheet extends StatelessWidget {
               '• لا إعلانات، ولا تتبع سلوكي من أطراف ثالثة، ولا تتبع للموقع، ولا ملفات عامة للأطفال، ولا مراسلة بين الأطفال.\n'
               '• بيانات كل عائلة معزولة تماماً عن العائلات الأخرى، والصور محفوظة في تخزين خاص.\n'
               '• يمكن لولي الأمر تصدير بيانات العائلة أو حذفها نهائياً في أي وقت من الإعدادات.\n'
-              '• النجوم وحدات تشجيعية بلا قيمة مالية.'),
+              '• النجوم وحدات تشجيعية داخل العائلة لا تُشترى ولا تُباع؛ المكافآت النقدية يقدّمها ولي الأمر بنفسه خارج التطبيق.'),
           SizedBox(height: 20),
           Text('شروط الاستخدام (مسودة)', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           SizedBox(height: 12),

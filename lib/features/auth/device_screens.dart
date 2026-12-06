@@ -19,7 +19,10 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
   bool _busy = false;
 
   Future<void> _pair() async {
-    if (_code.text.trim().length < 6) return;
+    if (_code.text.trim().length < 6) {
+      toast(context, 'الرمز يتكون من 6 أحرف أو أرقام على الأقل. اطلبه من ولي أمرك.', error: true);
+      return;
+    }
     setState(() => _busy = true);
     final ok = await guard(context, () async {
       await ref.read(sessionProvider.notifier).pairDevice(_code.text);
