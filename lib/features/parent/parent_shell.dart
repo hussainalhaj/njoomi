@@ -16,6 +16,9 @@ import 'parent_children.dart';
 import 'parent_reports.dart';
 import 'parent_rewards.dart';
 import 'parent_settings.dart';
+import 'getting_started.dart';
+import 'premium_screen.dart';
+import '../../core/plan.dart';
 import '../../l10n/lang.dart';
 
 /// Family-wide data used by several parent screens.
@@ -66,6 +69,14 @@ class _ParentShellState extends ConsumerState<ParentShell> {
     super.initState();
     timer = Timer.periodic(const Duration(seconds: 60), (_) => ref.read(familyProvider).refresh());
     Reminders.syncParent();
+    onPremiumRequired = () {
+      ref.read(planProvider).refresh();
+      if (mounted) openPremiumFromError(context);
+    };
+    Billing.instance.start();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (await GettingStarted.isPending() && mounted) GettingStarted.open(context);
+    });
   }
 
   @override
@@ -122,6 +133,24 @@ class _ParentShellState extends ConsumerState<ParentShell> {
           const Padding(padding: EdgeInsets.all(20), child: BrandMark(size: 56)),
           for (final item in drawerItems)
             NavigationDrawerDestination(icon: Icon(item.$1), label: Text(item.$2)),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.workspace_premium, color: Brand.goldDeep),
+            title: Text(tr('نجومي بريميوم', 'NJOOMI Premium')),
+            subtitle: Text(planLabel(ref.watch(planProvider))),
+            onTap: () {
+              Navigator.pop(context);
+              showPremium(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.school_outlined),
+            title: Text(tr('دليل البداية', 'Getting started guide')),
+            onTap: () {
+              Navigator.pop(context);
+              GettingStarted.open(context);
+            },
+          ),
           const Divider(),
           if (session.parkedChildDevice)
             ListTile(
@@ -181,6 +210,7 @@ class Dashboard extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: fam.refresh,
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+        const PlanBanner(),
         GridView.count(
           crossAxisCount: 2,
           shrinkWrap: true,

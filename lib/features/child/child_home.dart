@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -34,6 +35,7 @@ class ChildHome extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: data.refresh,
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
+        AliCheer(childId: c['id'] as String, progress: progress),
         // header
         Row(children: [
           ChildAvatar(photoPath: c['photo_path'] as String?, preset: c['avatar_preset'] as String?,
@@ -189,6 +191,52 @@ class PrayerTracker extends StatelessWidget {
           ]),
         ]),
       ),
+    );
+  }
+}
+
+
+/// Ali, the NJOOMI mascot, cheering the child on (Premium families with the Ali theme on).
+class AliCheer extends StatefulWidget {
+  const AliCheer({super.key, required this.childId, required this.progress});
+  final String childId;
+  final double progress;
+  @override
+  State<AliCheer> createState() => _AliCheerState();
+}
+
+class _AliCheerState extends State<AliCheer> {
+  static final _cache = <String, bool>{};
+  bool show = false;
+
+  @override
+  void initState() {
+    super.initState();
+    show = _cache[widget.childId] ?? false;
+    Api.instance.rpc('get_child_theme', {'p_child': widget.childId}).then((r) {
+      final v = (r as Map?)?['ali'] == true;
+      _cache[widget.childId] = v;
+      if (mounted && v != show) setState(() => show = v);
+    }).catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!show) return const SizedBox.shrink();
+    final done = widget.progress >= 1;
+    final (img, line) = done
+        ? ('assets/welcome/ali_bg.jpg', tr('رائع! جمعت كل نجوم اليوم ⭐', 'Amazing! You collected all of today\'s stars ⭐'))
+        : widget.progress > 0
+            ? ('assets/welcome/ali_face.png', tr('أحسنت! كمّل، النجوم تنتظرك', 'Well done! Keep going, more stars are waiting'))
+            : ('assets/welcome/ali_face.png', tr('يلا نجمع نجوم!', 'Let\'s collect stars!'));
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Row(children: [
+        ClipRRect(borderRadius: const BorderRadius.horizontal(left: Radius.circular(12), right: Radius.circular(12)),
+            child: Image.asset(img, width: 84, height: 84, fit: BoxFit.cover)),
+        const SizedBox(width: 12),
+        Expanded(child: Text(line, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+      ]),
     );
   }
 }

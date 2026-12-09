@@ -11,6 +11,8 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import 'parent_shell.dart';
+import 'premium_screen.dart';
+import '../../core/plan.dart';
 import '../../l10n/lang.dart';
 
 class ReportsScreen extends ConsumerStatefulWidget {
@@ -20,7 +22,8 @@ class ReportsScreen extends ConsumerStatefulWidget {
 }
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
-  int range = 7;
+  // Weekly and monthly reports are Premium; the Free plan sees today's report.
+  late int range = ref.read(planProvider).premium ? 7 : 1;
   String? child;
   final _key = GlobalKey<LoaderState<Map<String, dynamic>>>();
 
@@ -42,7 +45,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
           child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
             for (final (v, l) in [(1, Ar.today), (7, tr('أسبوع', 'Week')), (30, tr('30 يوماً', '30 days')), (0, tr('هذا الشهر', 'This month'))])
-              ChoiceChip(label: Text(l), selected: range == v, onSelected: (_) {
+              ChoiceChip(
+                  avatar: v != 1 && !ref.watch(planProvider).premium ? const Icon(Icons.lock_outline, size: 16) : null,
+                  label: Text(l), selected: range == v, onSelected: (_) {
+                if (v != 1 && !ref.read(planProvider).premium) {
+                  showPremium(context, reason: tr('التقارير الأسبوعية والشهرية ضمن بريميوم.', 'Weekly and monthly reports are part of Premium.'));
+                  return;
+                }
                 setState(() => range = v);
                 _key.currentState?.reload();
               }),

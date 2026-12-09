@@ -9,9 +9,10 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../l10n/ar.dart';
 import '../../l10n/lang.dart';
+import 'getting_started.dart';
 
 
-/// Parent onboarding: family → children → activities → rewards → done.
+/// Parent onboarding: family → children → done. The getting-started guide follows (skippable).
 class SetupWizard extends ConsumerStatefulWidget {
   const SetupWizard({super.key});
   @override
@@ -32,12 +33,6 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
   // step 1
   final kids = <Map<String, dynamic>>[];
 
-  // step 2/3
-  List<Map<String, dynamic>> activityTemplates = [];
-  List<Map<String, dynamic>> rewardTemplates = [];
-  final chosenActs = <String, Set<int>>{}; // template key -> indexes of kids
-  final chosenRewards = <String>{};
-
   Future<void> _createFamily() async {
     if (familyName.text.trim().isEmpty) {
       toast(context, '${Ar.familyName}: ${Ar.required}', error: true);
@@ -48,11 +43,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
           'p_name': familyName.text.trim(), 'p_country': country, 'p_time_zone': tz,
           'p_display_name': parentName.text.trim().isEmpty ? null : parentName.text.trim(),
         }));
-    if (ok != null) {
-      activityTemplates = await api.select('activity_templates', order: 'sort_order', ascending: true);
-      rewardTemplates = await api.select('reward_templates', order: 'sort_order', ascending: true);
-      setState(() => step = 1);
-    }
+    if (ok != null) setState(() => step = 1);
     setState(() => busy = false);
   }
 
@@ -70,54 +61,22 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
       }
       k['id'] = id;
     }
-    // sensible defaults: everyone gets everything except prayers/homework for under-6s
-    for (final t in activityTemplates) {
-      final key = t['key'] as String;
-      chosenActs[key] = {
-        for (var i = 0; i < kids.length; i++)
-          if (!((t['category_key'] == 'worship' || key == 'homework' || key == 'extra_study') && asInt(kids[i]['age']) < 6) &&
-              !(key == 'story' && asInt(kids[i]['age']) > 9))
-            i
-      };
-    }
-    chosenRewards.addAll(rewardTemplates.take(6).map((r) => r['key'] as String));
-    setState(() {
-      busy = false;
-      step = 2;
-    });
-  }
-
-  Future<void> _finish() async {
-    setState(() => busy = true);
-    final ok = await guard(context, () async {
-      final keys = chosenActs.entries.where((e) => e.value.isNotEmpty).map((e) => e.key).toList();
-      await api.rpc('install_templates', {'p_activity_keys': keys, 'p_reward_keys': chosenRewards.toList()});
-      final acts = await api.select('activities', columns: 'id,template_key');
-      for (final a in acts) {
-        final idx = chosenActs[a['template_key']];
-        if (idx == null || idx.isEmpty) continue;
-        await api.rpc('set_assignments', {
-          'p_activity': a['id'],
-          'p_assignments': [for (final i in idx) {'child_id': kids[i]['id']}],
-        });
-      }
-      return true;
-    });
+    // Activities and rewards are not installed in bulk any more: the getting-started guide walks the parent
+    // through creating the first ones (and can be skipped at any time).
+    await GettingStarted.markPending();
     if (!mounted) return;
     setState(() => busy = false);
-    if (ok == true) ref.read(sessionProvider.notifier).bootstrap();
+    ref.read(sessionProvider.notifier).bootstrap();
   }
-
-  void _toRewards() => setState(() => step = 3);
 
   @override
   Widget build(BuildContext context) {
-    final titles = [tr('العائلة', 'Family'), tr('الأبناء', 'Children'), tr('الأنشطة', 'Activities'), tr('المكافآت', 'Rewards')];
-    final actions = <VoidCallback>[_createFamily, _saveKids, _toRewards, _finish];
-    final pages = <Widget Function()>[_family, _children, _activities, _rewards];
+    final titles = [tr('العائلة', 'Family'), tr('الأبناء', 'Children')];
+    final actions = <VoidCallback>[_createFamily, _saveKids];
+    final pages = <Widget Function()>[_family, _children];
     return Scaffold(
       appBar: AppBar(
-        title: Text('${Ar.familySetup} (${step + 1}/4)'),
+        title: Text('${Ar.familySetup} (${step + 1}/2)'),
         actions: [
           if (step == 0)
             TextButton(onPressed: () => ref.read(sessionProvider.notifier).signOut(), child: Text(Ar.logout)),
@@ -128,7 +87,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(children: [
-              for (var i = 0; i < 4; i++)
+              for (var i = 0; i < 2; i++)
                 Expanded(
                   child: Column(children: [
                     Container(height: 6, margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -144,16 +103,13 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Row(children: [
-              if (step > 1)
-                Expanded(child: OutlinedButton(onPressed: busy ? null : () => setState(() => step--), child: Text(Ar.back))),
-              if (step > 1) const SizedBox(width: 12),
               Expanded(
                 flex: 2,
                 child: FilledButton(
                   onPressed: busy ? null : actions[step],
                   child: busy
                       ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-                      : Text(step == 3 ? tr('إنهاء الإعداد', 'Finish setup') : Ar.next),
+                      : Text(step == 1 ? tr('إنهاء الإعداد', 'Finish setup') : Ar.next),
                 ),
               ),
             ]),
@@ -228,61 +184,6 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
         ),
       ]);
 
-  Widget _activities() {
-    final groups = <String, List<Map<String, dynamic>>>{};
-    for (final t in activityTemplates) {
-      groups.putIfAbsent(t['category_key'] as String, () => []).add(t);
-    }
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Text(tr('اختر الأنشطة المناسبة لكل طفل. القيم مقترحة ويمكن تعديلها لاحقاً.', 'Choose suitable activities for each child. The values are suggestions you can change later.')),
-      for (final g in groups.values)
-        for (final t in g)
-          Card(
-            margin: const EdgeInsets.only(top: 10),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Icon(iconFor(t['icon'] as String?), color: Theme.of(context).colorScheme.primary),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(t['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800))),
-                  StarCount(asInt(t['default_points']), size: 14),
-                ]),
-                const SizedBox(height: 6),
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (var i = 0; i < kids.length; i++)
-                    FilterChip(
-                      label: Text(kids[i]['name'] as String),
-                      selected: chosenActs[t['key']]?.contains(i) ?? false,
-                      onSelected: (v) => setState(() {
-                        final s = chosenActs.putIfAbsent(t['key'] as String, () => <int>{});
-                        v ? s.add(i) : s.remove(i);
-                      }),
-                    ),
-                ]),
-              ]),
-            ),
-          ),
-    ]);
-  }
-
-  Widget _rewards() => ListView(padding: const EdgeInsets.all(16), children: [
-        Text(tr('اختر المكافآت الأولى. يمكنك إضافة صور لها وتعديل أسعارها لاحقاً من صفحة المكافآت.', 'Choose the first rewards. You can add photos and change prices later from the Rewards page.')),
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Brand.gold.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(14)),
-          child: Text(Ar.basicNeedsNote),
-        ),
-        for (final r in rewardTemplates)
-          CheckboxListTile(
-            value: chosenRewards.contains(r['key']),
-            onChanged: (v) => setState(() => v! ? chosenRewards.add(r['key'] as String) : chosenRewards.remove(r['key'])),
-            secondary: Icon(iconFor(r['icon'] as String?), color: Brand.goldDeep),
-            title: Text(r['name'] as String),
-            subtitle: Text(fmtStars(r['cost'])),
-          ),
-      ]);
 }
 
 /// Name / nickname / age / avatar / colour form used by the wizard and editor.
