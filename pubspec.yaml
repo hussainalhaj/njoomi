@@ -1,7 +1,7 @@
 name: njoomi
 description: "NJOOMI – نجومي: family activities, stars and rewards."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -24,6 +24,8 @@ dependencies:
   local_auth: ^2.3.0
   flutter_local_notifications: ^18.0.1
   timezone: any
+  in_app_purchase: ^3.2.0
+  in_app_purchase_android: any   # pinned by in_app_purchase
 
 dev_dependencies:
   flutter_test:

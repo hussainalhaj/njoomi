@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../l10n/ar.dart';
+import '../l10n/lang.dart';
 
 const _uuid = Uuid();
 String newIdempotencyKey() => _uuid.v4();
@@ -19,11 +20,18 @@ class AppException implements Exception {
   String toString() => message;
 }
 
+/// Set by the parent app: opens the Premium screen when the server answers PREMIUM_REQUIRED (a Free-plan limit).
+void Function()? onPremiumRequired;
+
 AppException mapError(Object e) {
   if (e is AppException) return e;
   if (e is SocketException || e is TimeoutException || e is HttpException) return AppException('network');
   if (e is PostgrestException) {
     final msg = e.message;
+    if (msg.contains('PREMIUM_REQUIRED')) {
+      onPremiumRequired?.call();
+      return AppException('PREMIUM_REQUIRED', tr('هذه الميزة ضمن نجومي بريميوم.', 'This feature is part of NJOOMI Premium.'));
+    }
     for (final code in Ar.errors.keys) {
       if (msg.contains(code)) return AppException(code);
     }
