@@ -135,8 +135,8 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen> {
         if (plan.lifetime)
           const SizedBox.shrink()
         else if (!billing.supported)
-          _note(tr('الاشتراك متاح من تطبيق نجومي على أندرويد عبر Google Play.',
-              'Subscribe from the NJOOMI Android app through Google Play.'))
+          _note(tr('الاشتراك من هذا الجهاز سيتوفر قريباً.',
+              'Subscribing from this device is coming soon.'))
         else if (loadingProducts)
           const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
         else if (plans.isEmpty)
@@ -158,6 +158,7 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen> {
           TextButton(onPressed: buying ? null : () => billing.restore(), child: Text(tr('استعادة المشتريات', 'Restore purchases'))),
         ],
         const SizedBox(height: 8),
+        if (billing.supported)
         Text(
           tr('الدفع عبر Google Play: Google Pay أو البطاقة أو رصيد الهاتف. يتجدد الاشتراك تلقائياً ويمكن إلغاؤه في أي وقت من Google Play ← الدفعات والاشتراكات.',
               'Paid through Google Play: Google Pay, card or carrier billing. Subscriptions renew automatically; cancel any time in Google Play > Payments & subscriptions.'),

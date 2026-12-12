@@ -1,0 +1,60 @@
+# Builds the NJOOMI iPhone/iPad app in the cloud (Codemagic, macOS) and sends it to TestFlight.
+# The Android and web builds stay on GitHub Actions (.github/workflows/build-apk.yml).
+#
+# One-time setup in Codemagic (see docs/IOS.md):
+#   1. Teams > Integrations > Developer Portal: add an App Store Connect API key named "NJOOMI ASC".
+#   2. Start the "ios-testflight" workflow from Codemagic (or push a tag like ios-1.1.0).
+workflows:
+  ios-testflight:
+    name: NJOOMI iOS → TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: NJOOMI ASC
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.njoomi.family
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: 'ios-*'
+    scripts:
+      - name: Generate fonts and icons
+        script: |
+          pip3 install -q fonttools brotli pillow || python3 -m pip install -q --break-system-packages fonttools brotli pillow
+          python3 tool/gen_assets.py
+      - name: Create and patch the iOS project
+        script: |
+          flutter create --platforms ios --org com.njoomi --project-name njoomi .
+          flutter pub get
+          dart run tool/patch_ios.dart
+          dart run flutter_launcher_icons -f flutter_launcher_icons-ios.yaml
+          cd ios && pod install --repo-update && cd ..
+          dart run tool/patch_ios.dart
+      - name: Set up code signing
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files com.njoomi.family --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Build the iOS app
+        script: |
+          flutter build ipa --release \
+            --build-name=1.1.0 \
+            --build-number=$((100 + BUILD_NUMBER)) \
+            --dart-define-from-file=env/production.json \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        beta_groups:
+          - NJOOMI testers

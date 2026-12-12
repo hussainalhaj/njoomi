@@ -1,0 +1,7 @@
+# App icon for the iPhone/iPad build only (used by codemagic.yaml).
+# Kept apart from pubspec.yaml so the Android/web build on GitHub is unchanged.
+flutter_launcher_icons:
+  android: false
+  ios: true
+  remove_alpha_ios: true
+  image_path: assets/icon/icon.png
