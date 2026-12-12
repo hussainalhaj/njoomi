@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +7,7 @@ import '../l10n/ar.dart';
 import '../l10n/lang.dart';
 import 'api.dart';
 import 'format.dart';
+import 'live.dart';
 import 'media.dart';
 import 'theme.dart';
 
@@ -187,10 +190,35 @@ class Loader<T> extends StatefulWidget {
 }
 
 class LoaderState<T> extends State<Loader<T>> {
-  late Future<T> _f = widget.load();
+  late Future<T> _f = _track(widget.load());
+  T? _last;
+  bool _hasLast = false;
+  StreamSubscription<void>? _live;
 
+  @override
+  void initState() {
+    super.initState();
+    // Live updates: quietly reload when family data changes on another device.
+    _live = LiveSync.instance.changes.listen((_) {
+      if (mounted) reload();
+    });
+  }
+
+  @override
+  void dispose() {
+    _live?.cancel();
+    super.dispose();
+  }
+
+  Future<T> _track(Future<T> f) => f.then((v) {
+        _last = v;
+        _hasLast = true;
+        return v;
+      });
+
+  /// Reloads; keeps showing the current data (no spinner) until the new data arrives.
   Future<void> reload() async {
-    final f = widget.load();
+    final f = _track(widget.load());
     setState(() => _f = f);
     try {
       await f;
@@ -201,8 +229,12 @@ class LoaderState<T> extends State<Loader<T>> {
   Widget build(BuildContext context) => FutureBuilder<T>(
         future: _f,
         builder: (c, s) {
-          if (s.connectionState != ConnectionState.done) return const LoadingView();
-          if (s.hasError) return ErrorView(s.error!, onRetry: reload);
+          if (s.connectionState != ConnectionState.done) {
+            return _hasLast ? widget.builder(c, _last as T, reload) : const LoadingView();
+          }
+          if (s.hasError) {
+            return _hasLast ? widget.builder(c, _last as T, reload) : ErrorView(s.error!, onRetry: reload);
+          }
           return widget.builder(c, s.data as T, reload);
         },
       );

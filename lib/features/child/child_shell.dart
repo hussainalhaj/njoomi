@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api.dart';
+import '../../core/live.dart';
 import '../../core/offline.dart';
 import '../../core/reminders.dart';
 import '../../core/session.dart';
@@ -47,6 +48,7 @@ class ChildData extends ChangeNotifier {
       live = s.live && d.live;
       cachedAt = s.cachedAt;
       error = null;
+      LiveSync.instance.start((summary?['child']?['family_id'] ?? '') as String);
     } catch (e) {
       error = e;
     }
@@ -68,12 +70,20 @@ class ChildShell extends ConsumerStatefulWidget {
 class _ChildShellState extends ConsumerState<ChildShell> with WidgetsBindingObserver {
   int _tab = 0;
   Timer? _timer;
+  StreamSubscription<void>? _live;
+  StreamSubscription<Map<String, dynamic>>? _notes;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _timer = Timer.periodic(const Duration(seconds: 45), (_) => _tick());
+    // Live updates: new activities, approvals and stars from the parent appear right away.
+    _live = LiveSync.instance.changes.listen((_) => ref.read(childDataProvider(widget.childId)).refresh(sync: false));
+    _notes = LiveSync.instance.notifications.listen((n) {
+      if (!mounted || n['recipient_child_id'] != widget.childId) return;
+      LiveSync.present(n, (msg) => toast(context, msg));
+    });
     Reminders.syncChild();
     Future.microtask(() => Api.instance.rpc('device_heartbeat').catchError((_) => null));
   }
@@ -89,12 +99,15 @@ class _ChildShellState extends ConsumerState<ChildShell> with WidgetsBindingObse
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // LiveSync also refreshes on resume; _tick additionally syncs the offline queue and checks access.
     if (state == AppLifecycleState.resumed) _tick();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _live?.cancel();
+    _notes?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
