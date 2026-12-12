@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api.dart';
 import '../../core/format.dart';
+import '../../core/live.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/reminders.dart';
@@ -44,6 +45,7 @@ class FamilyData extends ChangeNotifier {
     try {
       dash = await api.parentDashboard();
       error = null;
+      LiveSync.instance.start(familyId);
     } catch (e) {
       error = e;
     }
@@ -63,11 +65,20 @@ class ParentShell extends ConsumerStatefulWidget {
 class _ParentShellState extends ConsumerState<ParentShell> {
   int tab = 0;
   Timer? timer;
+  StreamSubscription<void>? _live;
+  StreamSubscription<Map<String, dynamic>>? _notes;
 
   @override
   void initState() {
     super.initState();
     timer = Timer.periodic(const Duration(seconds: 60), (_) => ref.read(familyProvider).refresh());
+    // Live updates from the children's devices and the other parent.
+    _live = LiveSync.instance.changes.listen((_) => ref.read(familyProvider).refresh());
+    _notes = LiveSync.instance.notifications.listen((n) {
+      final uid = ref.read(sessionProvider.notifier).userId;
+      if (!mounted || n['recipient_user_id'] == null || n['recipient_user_id'] != uid) return;
+      LiveSync.present(n, (msg) => toast(context, msg));
+    });
     Reminders.syncParent();
     onPremiumRequired = () {
       ref.read(planProvider).refresh();
@@ -82,6 +93,8 @@ class _ParentShellState extends ConsumerState<ParentShell> {
   @override
   void dispose() {
     timer?.cancel();
+    _live?.cancel();
+    _notes?.cancel();
     super.dispose();
   }
 
