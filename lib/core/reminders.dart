@@ -102,6 +102,23 @@ class Reminders {
     } catch (_) {}
   }
 
+  static const _updateDetails = NotificationDetails(
+    android: AndroidNotificationDetails('njoomi_updates', 'NJOOMI updates',
+        channelDescription: 'New stars, approvals and reward requests', importance: Importance.high,
+        priority: Priority.high, visibility: NotificationVisibility.private),
+    iOS: DarwinNotificationDetails(),
+  );
+  static int _nextId = 100;
+
+  /// Shows a family update (new submission, approval, reward request…) right away on this phone.
+  static Future<void> showNow(String title, String body) async {
+    if (!await _init()) return;
+    try {
+      _nextId = _nextId >= 999 ? 100 : _nextId + 1;
+      await _plugin.show(_nextId, title, body, _updateDetails);
+    } catch (_) {}
+  }
+
   static Future<void> cancelAll() async {
     if (!await _init()) return;
     try {
