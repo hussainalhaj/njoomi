@@ -17,6 +17,7 @@ class WelcomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final err = ref.watch(sessionProvider).error;
+    final quick = ref.watch(sessionProvider).quickEmail;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -53,6 +54,10 @@ class WelcomeScreen extends ConsumerWidget {
                     ),
                   ),
                 ]),
+                if (quick != null) ...[
+                  const SizedBox(height: 24),
+                  QuickSignInButton(email: quick),
+                ],
               ]),
             ),
           ),
@@ -60,6 +65,63 @@ class WelcomeScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// "Sign in with fingerprint / face" for the parent this phone remembers after sign-out.
+class QuickSignInButton extends ConsumerStatefulWidget {
+  const QuickSignInButton({super.key, required this.email, this.auto = false});
+  final String email;
+  /// Ask for the fingerprint as soon as the button appears (the sign-in screen does).
+  final bool auto;
+  @override
+  ConsumerState<QuickSignInButton> createState() => _QuickSignInButtonState();
+}
+
+class _QuickSignInButtonState extends ConsumerState<QuickSignInButton> {
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.auto) WidgetsBinding.instance.addPostFrameCallback((_) => _go());
+  }
+
+  Future<void> _go() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final ok = await guard(context, () => ref.read(sessionProvider.notifier).quickSignIn());
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok == true) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+        color: Theme.of(context).colorScheme.primaryContainer,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(tr('أهلاً بعودتك', 'Welcome back'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(widget.email, textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              key: const Key('quick-signin'),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
+              onPressed: _busy ? null : _go,
+              icon: _busy
+                  ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+                  : const Icon(Icons.fingerprint, size: 30),
+              label: Text(tr('الدخول بالبصمة', 'Sign in with fingerprint'), style: const TextStyle(fontSize: 17)),
+            ),
+            TextButton(
+              onPressed: _busy ? null : () => ref.read(sessionProvider.notifier).forgetQuick(),
+              child: Text(tr('لست أنت؟ استخدم حساباً آخر', 'Not you? Use another account')),
+            ),
+          ]),
+        ),
+      );
 }
 
 class _RoleCard extends StatelessWidget {
@@ -116,6 +178,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _pass = TextEditingController();
   bool _busy = false, _obscure = true;
 
+  @override
+  void initState() {
+    super.initState();
+    final q = ref.read(sessionProvider).quickEmail;
+    if (q != null && !widget.onChildDevice) _email.text = q;
+  }
+
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
@@ -156,6 +225,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: ListView(padding: const EdgeInsets.all(24), children: [
               const BrandMark(size: 72),
               const SizedBox(height: 28),
+              if (!widget.onChildDevice && ref.watch(sessionProvider).quickEmail != null) ...[
+                QuickSignInButton(email: ref.watch(sessionProvider).quickEmail!, auto: true),
+                const SizedBox(height: 16),
+                Text(tr('أو بكلمة المرور', 'or with your password'), textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 12),
+              ],
               TextFormField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
