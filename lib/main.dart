@@ -140,13 +140,16 @@ class _StartScreenState extends ConsumerState<StartScreen> with WidgetsBindingOb
   }
 
   String? get _parentId {
+    if (ref.read(sessionProvider).mode == AppMode.signedOut) return null;
     final u = AppConfig.isConfigured ? Supabase.instance.client.auth.currentUser : null;
     return u == null || u.isAnonymous ? null : u.id;
   }
 
   Future<void> _checkLockAtLaunch() async {
     final id = _parentId;
-    final on = id != null && await Biometric.enabled(id) && await Biometric.available();
+    // A parent who signed out is only remembered for biometric sign-in: the sign-in screen asks, not a lock.
+    final remembered = await QuickSignIn.read() != null;
+    final on = id != null && !remembered && await Biometric.enabled(id) && await Biometric.available();
     if (!mounted) return;
     setState(() {
       locked = on;
