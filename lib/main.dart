@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,8 +39,9 @@ Future<void> main() async {
     );
   }
   runApp(const ProviderScope(child: NjoomiApp()));
-  // The web build turns on its screen-reader tree only after an English button; turn it on from the start (NJM-018).
-  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
+  // Not forcing the web screen-reader tree on (NJM-018 tried that): with it always on, Flutter web
+  // sent some taps to the wrong place, e.g. the kids' "My achievements" and "My account" tabs did nothing.
+  // Screen-reader users still turn it on with Flutter's own accessibility button.
 }
 
 class NjoomiApp extends ConsumerWidget {
