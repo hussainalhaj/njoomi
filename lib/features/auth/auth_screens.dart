@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/api.dart';
+import '../../core/google_auth.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -121,6 +122,57 @@ class _QuickSignInButtonState extends ConsumerState<QuickSignInButton> {
             ),
           ]),
         ),
+      );
+}
+
+/// "Continue with Google" plus the consent line (a new Google user is creating a parent account).
+class GoogleSignInSection extends ConsumerStatefulWidget {
+  const GoogleSignInSection({super.key});
+  @override
+  ConsumerState<GoogleSignInSection> createState() => _GoogleSignInSectionState();
+}
+
+class _GoogleSignInSectionState extends ConsumerState<GoogleSignInSection> {
+  bool _busy = false;
+
+  Future<void> _go() async {
+    setState(() => _busy = true);
+    final ok = await guard(context, () => ref.read(sessionProvider.notifier).signInWithGoogle());
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok == true) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!GoogleAuth.supported) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      GoogleButton(onPressed: _go, busy: _busy),
+      const SizedBox(height: 6),
+      TextButton(
+        onPressed: () => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => const PolicySheet()),
+        child: Text(
+          tr('بالمتابعة باستخدام Google توافق على سياسة الخصوصية وشروط الاستخدام، وأنك ولي الأمر المسؤول عن حسابات أطفالك.',
+              'By continuing with Google you accept the Privacy Policy and Terms of Use, and you are the parent responsible for your children\'s accounts.'),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    ]);
+  }
+}
+
+/// A thin "or" divider between sign-in methods.
+class OrDivider extends StatelessWidget {
+  const OrDivider({super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Row(children: [
+          const Expanded(child: Divider()),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(tr('أو', 'or'))),
+          const Expanded(child: Divider()),
+        ]),
       );
 }
 
@@ -268,6 +320,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               const SizedBox(height: 12),
               FilledButton(onPressed: _busy ? null : _submit,
                   child: _busy ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : Text(Ar.login)),
+              if (!widget.onChildDevice && GoogleAuth.supported) ...[
+                const OrDivider(),
+                const GoogleSignInSection(),
+              ],
               if (!widget.onChildDevice) ...[
                 const SizedBox(height: 18),
                 Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -352,6 +408,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               const SizedBox(height: 6),
               Text(tr('لا يحتاج الأطفال إلى بريد إلكتروني. ستربط أجهزتهم لاحقاً برمز.', 'Children do not need an email. You will link their devices later with a code.')),
               const SizedBox(height: 20),
+              if (GoogleAuth.supported) ...[
+                const GoogleSignInSection(),
+                const OrDivider(),
+              ],
               TextFormField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
