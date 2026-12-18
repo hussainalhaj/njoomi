@@ -360,7 +360,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ));
       if (!mounted) return;
       Navigator.of(context).popUntil((r) => r.isFirst);
-      await ref.read(sessionProvider.notifier).signOut();
+      await ref.read(sessionProvider.notifier).signOut(forget: true);
     }
   }
 }
