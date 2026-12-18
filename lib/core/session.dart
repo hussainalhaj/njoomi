@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'api.dart';
+import 'biometric.dart';
 import 'config.dart';
 import 'offline.dart';
 import 'reminders.dart';
@@ -15,7 +16,9 @@ enum AppMode { loading, unconfigured, signedOut, parentSetup, inviteOffer, paren
 
 class SessionState {
   const SessionState(this.mode,
-      {this.childId, this.profiles = const [], this.error, this.parkedChildDevice = false, this.invite, this.removedFrom});
+      {this.childId, this.profiles = const [], this.error, this.parkedChildDevice = false, this.invite, this.removedFrom, this.quickEmail});
+  /// Signed out, but this phone remembers the parent for biometric sign-in (their email).
+  final String? quickEmail;
   final AppMode mode;
   /// An email invitation waiting for this parent's answer (family_name, inviter_name, email).
   final Map<String, dynamic>? invite;
@@ -48,8 +51,17 @@ class SessionController extends StateNotifier<SessionState> {
     final user = auth.currentUser;
     final parked = await ParkedChildSession.read() != null;
     if (user == null) {
+      await QuickSignIn.clear();
       state = const SessionState(AppMode.signedOut);
       return;
+    }
+    if (!user.isAnonymous) {
+      final q = await QuickSignIn.read();
+      if (q != null && q.id == user.id) {
+        state = SessionState(AppMode.signedOut, quickEmail: q.email);
+        return;
+      }
+      if (q != null) await QuickSignIn.clear();
     }
     try {
       if (user.isAnonymous) {
@@ -132,6 +144,7 @@ class SessionController extends StateNotifier<SessionState> {
 
   // ---------------------------------------------------------------- parent auth
   Future<void> signIn(String email, String password) async {
+    await _leaveQuick(keepFor: email);
     try {
       await auth.signInWithPassword(email: email.trim(), password: password);
     } catch (e) {
@@ -144,6 +157,7 @@ class SessionController extends StateNotifier<SessionState> {
 
   /// Returns true when the account needs email confirmation first.
   Future<bool> register(String email, String password) async {
+    await _leaveQuick();
     try {
       final r = await auth.signUp(email: email.trim(), password: password, emailRedirectTo: AppConfig.authRedirect);
       if (r.session == null) return true;
@@ -162,7 +176,19 @@ class SessionController extends StateNotifier<SessionState> {
     }
   }
 
-  Future<void> signOut() async {
+  /// Signs the parent out of this phone. With biometric sign-in turned on, the account is
+  /// remembered so the sign-in screen can offer the fingerprint/face button; [forget] signs out completely.
+  Future<void> signOut({bool forget = false}) async {
+    final u = auth.currentUser;
+    if (!forget && !kIsWeb && u != null && !u.isAnonymous && (u.email ?? '').isNotEmpty &&
+        !state.parkedChildDevice && await Biometric.enabled(u.id) && await Biometric.available()) {
+      await QuickSignIn.remember(u.id, u.email!);
+      await OfflineCache.clearAll();
+      await Reminders.cancelAll();
+      state = SessionState(AppMode.signedOut, quickEmail: u.email);
+      return;
+    }
+    await QuickSignIn.clear();
     try {
       await auth.signOut();
     } catch (_) {}
@@ -173,7 +199,39 @@ class SessionController extends StateNotifier<SessionState> {
   }
 
   // ---------------------------------------------------------------- child device
+  /// Biometric sign-in from the sign-in screen for the remembered parent.
+  Future<bool> quickSignIn() async {
+    final q = await QuickSignIn.read();
+    if (q == null || auth.currentUser?.id != q.id) {
+      await QuickSignIn.clear();
+      state = const SessionState(AppMode.signedOut);
+      return false;
+    }
+    if (!await Biometric.authenticate(tr('سجّل الدخول إلى نجومي', 'Sign in to NJOOMI'))) return false;
+    await QuickSignIn.clear();
+    await bootstrap();
+    return true;
+  }
+
+  /// "Use another account": forget the remembered parent on this phone.
+  Future<void> forgetQuick() => signOut(forget: true);
+
+  /// Before another sign-in on this phone, end a remembered parent session
+  /// (kept when [keepFor] is the same parent signing in with their password).
+  Future<void> _leaveQuick({String? keepFor}) async {
+    final q = await QuickSignIn.read();
+    if (q == null) return;
+    await QuickSignIn.clear();
+    final same = keepFor != null && keepFor.trim().toLowerCase() == q.email.toLowerCase();
+    if (!same && auth.currentUser?.id == q.id) {
+      try {
+        await auth.signOut();
+      } catch (_) {}
+    }
+  }
+
   Future<void> pairDevice(String code) async {
+    await _leaveQuick();
     final fresh = auth.currentUser == null;
     try {
       if (fresh) await auth.signInAnonymously();
