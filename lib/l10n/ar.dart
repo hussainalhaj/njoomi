@@ -305,6 +305,7 @@ class Ar {
     'user_already_exists': tr('هذا البريد مسجل بالفعل.', 'This email is already registered.'),
     'weak_password': tr('كلمة المرور ضعيفة. استخدم 8 أحرف على الأقل وتتضمن رقماً واحداً على الأقل.', 'Weak password. Use at least 8 characters including at least one number.'),
     'session_expired': tr('انتهت الجلسة. سجّل الدخول من جديد.', 'Your session expired. Please sign in again.'),
+    'google_failed': tr('تعذّر تسجيل الدخول باستخدام Google. حاول مرة أخرى أو استخدم البريد وكلمة المرور.', 'Could not sign in with Google. Try again, or use your email and password.'),
     'unknown': tr('حدث خطأ غير متوقع. حاول مرة أخرى.', 'Something unexpected happened. Please try again.'),
   };
 }
