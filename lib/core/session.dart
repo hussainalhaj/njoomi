@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'api.dart';
 import 'biometric.dart';
+import 'google_auth.dart';
 import 'config.dart';
 import 'offline.dart';
 import 'reminders.dart';
@@ -155,6 +156,22 @@ class SessionController extends StateNotifier<SessionState> {
     await bootstrap();
   }
 
+  /// "Continue with Google". Returns false when the parent closed Google's window.
+  /// A new Google user lands in the family setup like any new parent.
+  Future<bool> signInWithGoogle() async {
+    await _leaveQuick();
+    try {
+      if (!await GoogleAuth.signIn()) return false;
+    } catch (e) {
+      throw mapError(e);
+    }
+    if (kIsWeb) return true;   // the page goes to Google and comes back signed in
+    await OfflineCache.clearAll();
+    justSignedIn = true;
+    await bootstrap();
+    return true;
+  }
+
   /// Returns true when the account needs email confirmation first.
   Future<bool> register(String email, String password) async {
     await _leaveQuick();
@@ -192,6 +209,7 @@ class SessionController extends StateNotifier<SessionState> {
     try {
       await auth.signOut();
     } catch (_) {}
+    await GoogleAuth.forget();
     await OfflineCache.clearAll();
     await ParkedChildSession.clear();
     await Reminders.cancelAll();
