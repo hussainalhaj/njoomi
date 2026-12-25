@@ -9,6 +9,7 @@ import 'child_account.dart';
 import 'child_rewards.dart';
 import 'child_shell.dart';
 import 'child_tasks.dart';
+import 'star_blocks.dart';
 import '../../l10n/lang.dart';
 
 class ChildHome extends StatelessWidget {
@@ -125,6 +126,7 @@ class ChildHome extends StatelessWidget {
         // goal
         const SizedBox(height: 12),
         GoalCard(data: data, onChoose: onGoRewards),
+        if (data.live) GamesCard(childId: c['id'] as String, onStarsChanged: data.refresh),
         if (teen) ...[
           SectionTitle(tr('إحصائياتي', 'My stats')),
           Row(children: [
