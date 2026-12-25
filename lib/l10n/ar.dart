@@ -264,6 +264,7 @@ class Ar {
     'daily_bonus': tr('مكافأة يومية', 'Daily bonus'),
     'achievement_bonus': tr('مكافأة إنجاز', 'Achievement bonus'),
     'manual_bonus': tr('مكافأة من ولي الأمر', 'Bonus from parent'),
+    'game_bonus': tr('نجوم من اللعب', 'Stars from games'),
     'redemption_debit': tr('استبدال مكافأة', 'Reward redeemed'),
     'redemption_refund': tr('استرجاع نجوم', 'Stars returned'),
     'correction': tr('تصحيح', 'Correction'),
@@ -305,6 +306,7 @@ class Ar {
     'user_already_exists': tr('هذا البريد مسجل بالفعل.', 'This email is already registered.'),
     'weak_password': tr('كلمة المرور ضعيفة. استخدم 8 أحرف على الأقل وتتضمن رقماً واحداً على الأقل.', 'Weak password. Use at least 8 characters including at least one number.'),
     'session_expired': tr('انتهت الجلسة. سجّل الدخول من جديد.', 'Your session expired. Please sign in again.'),
+    'GAME_OFF': tr('الألعاب متوقفة الآن. اطلب من والديك تشغيلها.', 'Games are switched off right now. Ask your parent to turn them on.'),
     'google_failed': tr('تعذّر تسجيل الدخول باستخدام Google. حاول مرة أخرى أو استخدم البريد وكلمة المرور.', 'Could not sign in with Google. Try again, or use your email and password.'),
     'unknown': tr('حدث خطأ غير متوقع. حاول مرة أخرى.', 'Something unexpected happened. Please try again.'),
   };
