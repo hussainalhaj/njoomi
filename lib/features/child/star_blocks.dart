@@ -435,7 +435,9 @@ class _StarBlocksScreenState extends State<StarBlocksScreen> {
     final fitsNow = p != null && game.fitsAnywhere(p);
     return SizedBox(
       height: boardCell * 0.55 * 5 + 8,
-      child: p == null || _dragging == i
+      // The GestureDetector must stay in the tree while its piece is being dragged:
+      // removing it mid-drag drops the gesture, so the piece would freeze and never land.
+      child: p == null
           ? const SizedBox()
           : Semantics(
               label: tr('قطعة ${i + 1}، اسحبها إلى اللوحة', 'Piece ${i + 1}, drag it onto the board'),
@@ -445,7 +447,12 @@ class _StarBlocksScreenState extends State<StarBlocksScreen> {
                 onPanUpdate: (d) => _dragMove(d.globalPosition),
                 onPanEnd: (_) => _dragEnd(),
                 onPanCancel: _dragEnd,
-                child: Center(child: Opacity(opacity: fitsNow ? 1 : 0.35, child: _pieceView(p, boardCell * 0.55))),
+                child: Center(
+                  child: Opacity(
+                    opacity: _dragging == i ? 0 : (fitsNow ? 1 : 0.35),
+                    child: _pieceView(p, boardCell * 0.55),
+                  ),
+                ),
               ),
             ),
     );
