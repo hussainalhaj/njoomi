@@ -155,6 +155,17 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
                 ActionChip(avatar: const Icon(Icons.add_circle_outline), label: Text(Ar.addStars), onPressed: () => _manual(true)),
                 ActionChip(avatar: const Icon(Icons.remove_circle_outline), label: Text(Ar.deductStars), onPressed: () => _manual(false)),
                 ActionChip(avatar: const Icon(Icons.favorite_border), label: Text(Ar.behaviorEval), onPressed: () => _behavior(acts)),
+                ActionChip(
+                  key: const Key('child-games'),
+                  avatar: const Icon(Icons.sports_esports_outlined),
+                  label: Text(tr('الألعاب', 'Games')),
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    builder: (_) => GameSettingsSheet(childId: cid, childName: (c['nickname'] ?? c['name']) as String),
+                  ),
+                ),
               ]),
               SectionTitle(tr('الأنشطة', 'Activities'), trailing: TextButton.icon(
                 icon: const Icon(Icons.calendar_month, size: 18),
@@ -631,4 +642,93 @@ class _AssignTasksSheetState extends State<AssignTasksSheet> {
           },
         ),
       );
+}
+
+
+/// Per-child game settings: on/off and how many bonus stars a day (Premium).
+class GameSettingsSheet extends StatefulWidget {
+  const GameSettingsSheet({super.key, required this.childId, required this.childName});
+  final String childId, childName;
+  @override
+  State<GameSettingsSheet> createState() => _GameSettingsSheetState();
+}
+
+class _GameSettingsSheetState extends State<GameSettingsSheet> {
+  Map<String, dynamic>? s;
+  bool on = true, busy = false;
+  double stars = 3;
+
+  @override
+  void initState() {
+    super.initState();
+    Api.instance.rpc<Map>('game_status', {'p_child': widget.childId}).then((r) {
+      if (!mounted) return;
+      setState(() {
+        s = Map<String, dynamic>.from(r);
+        on = s!['enabled'] == true;
+        stars = asInt(s!['daily_stars']).toDouble();
+      });
+    }).catchError((e) {
+      if (mounted) toast(context, mapError(e).message, error: true);
+    });
+  }
+
+  Future<void> _save() async {
+    setState(() => busy = true);
+    final ok = await guard(context, () => Api.instance.rpc('set_child_game',
+        {'p_child': widget.childId, 'p_enabled': on, 'p_daily_stars': stars.round()}).then((_) => true),
+        success: tr('تم الحفظ', 'Saved'));
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (ok != null) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = s;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: st == null
+          ? const SizedBox(height: 160, child: LoadingView())
+          : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Image.asset('assets/welcome/ali_face.png', width: 48, height: 48),
+                const SizedBox(width: 12),
+                Expanded(child: Text(tr('ألعاب ${widget.childName}', '${widget.childName}\'s games'),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
+              ]),
+              const SizedBox(height: 8),
+              Text(tr('مكعبات علي: لعبة ترتيب قطع. كل ${st['lines_per_star']} صفوف يكملها الطفل تعطيه نجمة إضافية، حتى الحد اليومي الذي تختاره.',
+                  'Ali\'s Star Blocks: a block puzzle. Every ${st['lines_per_star']} lines your child clears earns a bonus star, up to the daily limit you choose.')),
+              const SizedBox(height: 12),
+              if (st['premium'] != true) ...[
+                Card(child: ListTile(
+                  leading: const Icon(Icons.workspace_premium, color: Brand.goldDeep),
+                  title: Text(tr('الألعاب ضمن نجومي بريميوم', 'Games are part of NJOOMI Premium')),
+                  subtitle: Text(tr('اشترك لتشغيلها لأطفالك.', 'Subscribe to turn them on for your children.')),
+                  onTap: () => onPremiumRequired?.call(),
+                )),
+              ] else ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: on,
+                  onChanged: (v) => setState(() => on = v),
+                  title: Text(tr('السماح بالألعاب', 'Allow games')),
+                  subtitle: Text(on ? tr('تظهر بطاقة "العب مع علي" في صفحته', 'The "Play with Ali" card shows on their home') : tr('الألعاب مخفية', 'Games are hidden')),
+                ),
+                const SizedBox(height: 4),
+                Text(stars.round() == 0
+                    ? tr('بدون نجوم: اللعب للمتعة فقط', 'No stars: play just for fun')
+                    : tr('نجوم اللعب في اليوم: ${stars.round()}', 'Game stars per day: ${stars.round()}'),
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                Slider(value: stars, min: 0, max: 10, divisions: 10, label: '${stars.round()}',
+                    onChanged: on ? (v) => setState(() => stars = v) : null),
+                Text(tr('اليوم: ${st['stars_today']} نجوم من اللعب · ${st['games_today']} ألعاب', 'Today: ${st['stars_today']} game stars · ${st['games_today']} games'),
+                    style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 16),
+                FilledButton(onPressed: busy ? null : _save, child: Text(tr('حفظ', 'Save'))),
+              ],
+            ]),
+    );
+  }
 }
